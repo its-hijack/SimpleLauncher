@@ -1,20 +1,23 @@
 # Releasing SimpleLauncher
 
 ## Version numbers
-- **Release version**: what people see, e.g. **V1**.
+- **Release version**: what people see, e.g. **V1.1**.
 - **Build**: the internal build, `DDMMYY-build`, e.g. **231126-2.7**. The GitHub tag uses the same value.
 
 Both live at the top of `app/build.gradle` (`releaseVersion`, `buildDate`, `buildVersion`).
 Raise `versionCode` by 1 for every build. Android uses it to tell which build is newer.
 
 ## Publishing a build
-1. Update the numbers in `app/build.gradle` and commit.
+1. Update the numbers in `app/build.gradle`, write what's new in `RELEASE_NOTES.md` (shown on the
+   Releases page and in the app's Software update screen) and in `app/src/main/res/values/whats_new.xml`
+   (the What's new screen after updating), and commit.
 2. Tag the commit with the build and push it:
    ```
    git tag 231126-2.7
    git push origin 231126-2.7
    ```
-3. GitHub Actions builds the app, signs it, and publishes `SimpleLauncher-V1-231126-2.7.apk` on the Releases page.
+3. GitHub Actions builds the app, signs it, and publishes `SimpleLauncher-V1.1-231126-2.7.apk` on the Releases page,
+   with `RELEASE_NOTES.md` as the release notes.
 
 ## Signing key (one-time setup)
 Android only installs an update that's signed with the same key as the installed app.

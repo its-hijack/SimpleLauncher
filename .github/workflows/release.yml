@@ -84,4 +84,5 @@ jobs:
             ${{ steps.apk.outputs.file }}
             SimpleScript.ps1
             SimpleScript.sh
-          generate_release_notes: true
+          # What's new: shown on the Releases page and in SimpleLauncher's Software update screen.
+          body_path: RELEASE_NOTES.md

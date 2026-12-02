@@ -5,7 +5,8 @@
 <h1 align="center">SimpleLauncher</h1>
 <p align="center"><b>by Cherry Universe</b></p>
 
-SimpleLauncher is a clean, simple home screen for Amazon Fire TV and other Android devices.
+SimpleLauncher is a clean, simple home screen for Amazon Fire TV, Google TV and other Android devices,
+including Android car head units.
 It replaces the cluttered, advert-filled home screen with just what you need: your apps, the time,
 and the shows you're part-way through.
 
@@ -15,7 +16,7 @@ and the shows you're part-way through.
 - **Made to look good.** Smooth animations, background colours or your own picture, and any accent colour you like (Settings › Customisation).
 - **Keeps itself up to date.** Software update (Settings › Information, or the Launcher Updater tile you can add to your home screen) checks here for a newer build and installs it. A small green dot on Settings tells you when one is out; switch that off on the update page if you'd rather not know.
 - **Tells you what's new.** After an update, a What's new screen shows what changed in that build.
-- **Works on Fire TV and other Android devices.** It detects which it's running on and sets itself up to suit.
+- **Works on Fire TV, Google TV, phones, tablets and car head units.** It detects which it's running on and sets itself up to suit.
 
 ## What it looks like
 
@@ -35,7 +36,8 @@ for devices that have been tested, so nothing can go wrong on the rest.
 | Fire TV Stick 4K Max (2nd Gen) | AFTKRT | Fire OS 8 | ✓ | ✓ |
 | Other Fire TV devices | | | ✓ (as an app) | Not yet |
 | Google TV and Android TV (including TVs with their own home screen) | | | ✓ (as your home screen) | Being tested |
-| Android phones, tablets and car head units (Android 7.1+) | | | ✓ (as your home screen) | Not needed |
+| Essgoo car head unit | | Android 9 | ✓ (Car mode, as your home screen) | Not needed |
+| Other Android phones, tablets and car head units (Android 7.1+) | | | ✓ (as your home screen) | Not needed |
 
 - **HomeCatch** makes the Home button on your remote open SimpleLauncher instead of Amazon's home
   screen on a Fire TV, or Google's on a Google TV (which ignores the home app setting). Other Android
@@ -48,6 +50,23 @@ for devices that have been tested, so nothing can go wrong on the rest.
   jump back to an app. Background pictures can be picked straight from a USB stick.
 
 **Current version: V1.1** (build 021226-4.0).
+
+### Android car head units
+
+SimpleLauncher works on Android car head units in general: the touchscreen units sold under many
+brand names that run Android 7.1 or later (many say "Android 12" or "Android 15" on the box but are
+really Android 9 or 10 underneath; that's fine). It has been tested on an Essgoo unit running Android 9.
+
+- **Installing:** copy the APK onto a USB stick, open it with the unit's file manager and allow the
+  install. Then press the unit's Home button and choose SimpleLauncher, with "Always".
+- **Setup** asks whether it's a phone/tablet or a head unit: choose **Car head unit** for Car mode.
+- **Background pictures** can come straight from a USB stick. SimpleLauncher keeps its own copy,
+  so the stick can come out afterwards.
+- **Recent apps:** the button at the top right shows the apps you last opened. If you've switched on
+  "SimpleLauncher – HomeCatch" in the unit's Accessibility settings, it opens Android's own Recents
+  screen instead.
+- Head units vary a lot. If something doesn't work on yours, [open an issue](../../issues) with the
+  brand, the Android version and what happened.
 
 Want your device supported? [Open an issue](../../issues) with its name and model code. SimpleScript
 shows the model code when it connects.
@@ -87,7 +106,8 @@ tells you how to do it yourself.
 ### Installing the app yourself
 
 Download the APK from the [latest release](../../releases/latest) and install it however you
-normally sideload apps (for example with Downloader on a Fire TV, or `adb install`).
+normally sideload apps (for example with Downloader on a Fire TV, `adb install`, or from a USB stick
+on a phone, tablet or head unit).
 
 This gives you SimpleLauncher as an app. On a Fire TV, HomeCatch needs a permission only a computer
 can grant, so run SimpleScript once if you want the Home button to open SimpleLauncher.
@@ -101,7 +121,13 @@ use SimpleScript instead.
 ### Updating
 
 Once installed, SimpleLauncher updates itself when you ask:
-**Settings › Information › Software update**. Your apps and settings are kept.
+**Settings › Information › Software update**, or the **Launcher Updater** tile, which you can add to
+your home screen from App Selection. Your apps and settings are kept.
+
+Every few hours SimpleLauncher quietly checks for a newer build. When there is one, a small green dot
+appears on the Settings button and on the Launcher Updater tile. Don't want that? Switch off
+"Check for updates automatically" on the Software update page. After updating, a What's new screen
+shows what changed (Settings › Danger Zone › Show what's new brings it back).
 
 ## SimpleLauncher for Windows (HTPC)
 
@@ -125,4 +151,4 @@ It isn't code-signed yet, so Windows may say "Windows protected your PC" the fir
 
 ---
 
-<sub>SimpleLauncher is an independent project and isn't affiliated with Amazon or Plex.</sub>
+<sub>SimpleLauncher is an independent project and isn't affiliated with Amazon, Google, Plex or any head unit maker.</sub>
