@@ -654,10 +654,6 @@ public class SetupActivity extends Screen {
             lookReturnTag = "Accent colour";
             Screen.open(this, new Intent(this, AccentPickerActivity.class));
         }));
-        options.addView(option("Your own accent colour", "Spectrum \u203A", () -> {
-            lookReturnTag = "Your own accent colour";
-            Screen.open(this, new Intent(this, ColorPickerActivity.class));
-        }));
         final boolean clock24 = Prefs.clock24(this);
         options.addView(option("Clock", clock24 ? "24-hour" : "12-hour", () -> {
             Prefs.setBool(this, Prefs.CLOCK_24, !clock24);
@@ -876,7 +872,7 @@ public class SetupActivity extends Screen {
 
     private static String colourName(String[] names, int[] colours, int value) {
         for (int i = 0; i < colours.length; i++) if (colours[i] == value) return names[i];
-        return "Custom";
+        return "Your own";
     }
 
     // ------------------------------------------------------------------ Connect Plex

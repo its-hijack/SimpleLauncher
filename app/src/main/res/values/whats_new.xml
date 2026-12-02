@@ -9,5 +9,6 @@
         <item>A tidier top bar|Show or hide the logo and the home button, and switch Android\'s status bar on if you like it.</item>
         <item>Easier to arrange|In Car mode, hold an app and drag it to move it. App Selection and Recent apps are made for touch too.</item>
         <item>Launcher Updater|Add it to your home screen to check for new builds in one tap. A green dot shows when one is out.</item>
+        <item>Better with a remote|Your own accent colour is now in the same row as the others, OK moves through the colour spectrum, and a tick marks the colour in use.</item>
     </string-array>
 </resources>

@@ -34,6 +34,7 @@ public class ColorPickerActivity extends Screen {
     private View swatch;
     private TextView hex;
     private View previewTrack, previewBar, previewBadge;
+    private View useButton;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -114,11 +115,13 @@ public class ColorPickerActivity extends Screen {
         preview.addView(badgeRow);
         side.addView(preview);
         side.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
-        TextView hint = text(car ? "Tap or drag on the square and the rainbow." : "Up and down move between the square and the rainbow. Left and right change it.",
+        TextView hint = text(car ? "Tap or drag on the square and the rainbow."
+                        : "Arrows change the colour. Press OK on the square to move to the rainbow, then OK again to choose Use this colour.",
                 13, 0xFF8A93A6);
         hint.setPadding(0, 0, 0, dp(12));
         side.addView(hint);
-        side.addView(button("Use this colour", true, car, this::save));
+        useButton = button("Use this colour", true, car, this::save);
+        side.addView(useButton);
         side.addView(button("Cancel", false, car, this::finish));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(car ? 270 : 290), ViewGroup.LayoutParams.MATCH_PARENT);
         slp.setMargins(dp(car ? 20 : 28), 0, 0, 0);
@@ -210,11 +213,17 @@ public class ColorPickerActivity extends Screen {
         @Override
         public boolean onKeyDown(int keyCode, KeyEvent event) {
             float step = 0.05f;
-            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) hsv[1] = clamp(hsv[1] - step);
-            else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) hsv[1] = clamp(hsv[1] + step);
+            if (isOk(keyCode)) {
+                // OK keeps this shade and moves on to the rainbow.
+                hue.requestFocus();
+                return true;
+            }
+            // At an edge the arrow moves on instead (right to the buttons, down to the rainbow).
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && hsv[1] > 0f) hsv[1] = clamp(hsv[1] - step);
+            else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && hsv[1] < 1f) hsv[1] = clamp(hsv[1] + step);
             else if (keyCode == KeyEvent.KEYCODE_DPAD_UP && hsv[2] < 1f) hsv[2] = clamp(hsv[2] + step);
             else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && hsv[2] > 0.25f) hsv[2] = clamp(hsv[2] - step);
-            else return super.onKeyDown(keyCode, event);   // at the bottom: down moves to the rainbow
+            else return super.onKeyDown(keyCode, event);
             update();
             return true;
         }
@@ -267,6 +276,11 @@ public class ColorPickerActivity extends Screen {
 
         @Override
         public boolean onKeyDown(int keyCode, KeyEvent event) {
+            if (isOk(keyCode)) {
+                // OK keeps this colour and moves to "Use this colour".
+                useButton.requestFocus();
+                return true;
+            }
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) hsv[0] = (hsv[0] + 354f) % 360f;
             else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) hsv[0] = (hsv[0] + 6f) % 360f;
             else return super.onKeyDown(keyCode, event);
@@ -276,6 +290,11 @@ public class ColorPickerActivity extends Screen {
     }
 
     // ------------------------------------------------------------------ bits
+
+    private static boolean isOk(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
+                || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == KeyEvent.KEYCODE_BUTTON_A;
+    }
 
     private static float clamp(float v) {
         return Math.max(0f, Math.min(1f, v));

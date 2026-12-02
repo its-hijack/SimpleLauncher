@@ -263,6 +263,10 @@ public class SettingsActivity extends Screen {
                 View target = list.findViewWithTag(focusTag);
                 if (target != null) target.requestFocus();
                 else focusFirstOption();
+            } else if (focused != null && isInside(focused, list) && !car) {
+                // The highlighted thing had no tag: keep the highlight on this page rather than
+                // letting it drop onto the first category (which would switch pages).
+                focusFirstOption();
             }
         } finally {
             rendering = false;

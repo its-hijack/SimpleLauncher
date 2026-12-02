@@ -17,4 +17,6 @@ Introducing a vast new range of features from background images to custom accent
 
 • Fixes: tiles no longer scroll over the clock or headings, and simpler wording in App Selection.
 
+• Better with a remote (build 4.1): choose your own accent colour from the same row as the other colours, press OK to move through the colour spectrum, and Settings › Customisation no longer jumps back to the first page when you pick a colour or a picture. A tick now marks the colour in use, so it's easy to tell from the one that's highlighted.
+
 Your apps and settings are kept when you update.

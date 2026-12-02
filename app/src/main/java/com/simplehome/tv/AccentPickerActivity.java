@@ -35,6 +35,9 @@ public class AccentPickerActivity extends Screen {
     private GradientDrawable badge;
     private TextView badgeText;
     private int selected;
+    /** The presets, then your own colour if you've made one. The rainbow dot comes after these. */
+    private int[] colours;
+    private String[] names;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,7 +46,20 @@ public class AccentPickerActivity extends Screen {
         getWindow().setBackgroundDrawable(new ColorDrawable(bg));
 
         int current = Prefs.accent(this);
-        for (int i = 0; i < Ui.ACCENT_COLORS.length; i++) if (Ui.ACCENT_COLORS[i] == current) selected = i;
+        int own = Prefs.customAccent(this);
+        boolean ownIsNew = own != 0;
+        for (int c : Ui.ACCENT_COLORS) if (c == own) ownIsNew = false;
+        colours = new int[Ui.ACCENT_COLORS.length + (ownIsNew ? 1 : 0)];
+        names = new String[colours.length];
+        for (int i = 0; i < Ui.ACCENT_COLORS.length; i++) {
+            colours[i] = Ui.ACCENT_COLORS[i];
+            names[i] = Ui.ACCENT_NAMES[i];
+        }
+        if (ownIsNew) {
+            colours[colours.length - 1] = own;
+            names[names.length - 1] = "Yours";
+        }
+        for (int i = 0; i < colours.length; i++) if (colours[i] == current) selected = i;
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -55,7 +71,8 @@ public class AccentPickerActivity extends Screen {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
-        for (int i = 0; i < Ui.ACCENT_COLORS.length; i++) row.addView(dot(i));
+        for (int i = 0; i < colours.length; i++) row.addView(dot(i));
+        row.addView(rainbowDot());
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 78));
         rlp.setMargins(0, Ui.dp(this, 12), 0, 0);
         root.addView(row, rlp);
@@ -86,7 +103,7 @@ public class AccentPickerActivity extends Screen {
         View circle = new View(this);
         item.addView(circle, new LinearLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34)));
         TextView name = new TextView(this);
-        name.setText(Ui.ACCENT_NAMES[index]);
+        name.setText(names[index]);
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         name.setGravity(Gravity.CENTER);
         name.setPadding(0, Ui.dp(this, 8), 0, 0);
@@ -99,7 +116,7 @@ public class AccentPickerActivity extends Screen {
             }
         });
         item.setOnClickListener(v -> {
-            Prefs.setAccent(this, Ui.ACCENT_COLORS[index]);
+            Prefs.setAccent(this, colours[index]);
             finish();
         });
         items.add(item);
@@ -112,26 +129,78 @@ public class AccentPickerActivity extends Screen {
         return item;
     }
 
+    /**
+     * The last dot: a rainbow that opens the colour spectrum, so your own colour is chosen from
+     * the same row as the others.
+     */
+    private View rainbowDot() {
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(Gravity.CENTER);
+        item.setFocusable(true);
+        item.setClickable(true);
+        final View circle = new View(this);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFFFF4D4D, 0xFFFFC44D, 0xFF6BFF4D, 0xFF4DFFF0, 0xFF4D6BFF, 0xFFE14DFF, 0xFFFF4D4D});
+        g.setShape(GradientDrawable.OVAL);
+        g.setGradientType(GradientDrawable.SWEEP_GRADIENT);
+        circle.setBackground(g);
+        item.addView(circle, new LinearLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34)));
+        final TextView name = new TextView(this);
+        name.setText("Your own\u2026");
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        name.setTextColor(0xFF8A93A6);
+        name.setGravity(Gravity.CENTER);
+        name.setPadding(0, Ui.dp(this, 8), 0, 0);
+        item.addView(name);
+        item.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) {
+                // Nothing to preview until the colour is made: just mark the rainbow as the one in focus.
+                selected = -1;
+                update();
+            }
+            ViewGroup.LayoutParams lp = circle.getLayoutParams();
+            lp.width = lp.height = Ui.dp(this, hasFocus ? 46 : 34);
+            circle.setLayoutParams(lp);
+            GradientDrawable d = (GradientDrawable) circle.getBackground();
+            d.setStroke(hasFocus ? Ui.dp(this, 3) : 0, Color.WHITE);
+            name.setTextColor(hasFocus ? Color.WHITE : 0xFF8A93A6);
+        });
+        item.setOnClickListener(v -> {
+            Screen.open(this, new android.content.Intent(this, ColorPickerActivity.class));
+            finish();
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 86), ViewGroup.LayoutParams.MATCH_PARENT);
+        lp.setMargins(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
+        item.setLayoutParams(lp);
+        return item;
+    }
+
     /** Restyle the dots and recolour the preview for the dot that's selected. */
     private void update() {
-        int accent = Ui.ACCENT_COLORS[selected];
-        for (int i = 0; i < dots.size(); i++) {
-            boolean on = i == selected;
-            View circle = dots.get(i);
-            GradientDrawable d = new GradientDrawable();
-            d.setShape(GradientDrawable.OVAL);
-            d.setColor(Ui.ACCENT_COLORS[i]);
-            if (on) d.setStroke(Ui.dp(this, 3), Color.WHITE);
-            circle.setBackground(d);
-            ViewGroup.LayoutParams lp = circle.getLayoutParams();
-            lp.width = lp.height = Ui.dp(this, on ? 46 : 34);
-            circle.setLayoutParams(lp);
-            dotLabels.get(i).setTextColor(on ? Color.WHITE : 0xFF8A93A6);
+        if (selected < 0) {
+            for (int i = 0; i < dots.size(); i++) paintDot(i, false);
+            return;
         }
+        int accent = colours[selected];
+        for (int i = 0; i < dots.size(); i++) paintDot(i, i == selected);
         for (ToggleView t : toggles) t.setColor(accent);
         progress.setBackgroundColor(accent);
         badge.setColor(accent);
         badgeText.setTextColor(accent == 0xFFF2F4F7 ? 0xFF0C0F15 : Color.WHITE);
+    }
+
+    private void paintDot(int i, boolean on) {
+        View circle = dots.get(i);
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(colours[i]);
+        if (on) d.setStroke(Ui.dp(this, 3), Color.WHITE);
+        circle.setBackground(d);
+        ViewGroup.LayoutParams lp = circle.getLayoutParams();
+        lp.width = lp.height = Ui.dp(this, on ? 46 : 34);
+        circle.setLayoutParams(lp);
+        dotLabels.get(i).setTextColor(on ? Color.WHITE : 0xFF8A93A6);
     }
 
     // ------------------------------------------------------------------ preview panels
