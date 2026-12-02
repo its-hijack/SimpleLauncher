@@ -43,6 +43,7 @@ public class SettingsActivity extends Screen {
     private boolean rendering;
     private String returnFocusTo;   // option to re-select after coming back from a picker
     private boolean modeOpen;        // "Running in" drop-down
+    private boolean car;             // Car mode: bigger, touch-first settings
     private String lastCategory;     // for the fade/slide when switching category
     private String service;          // External Services: null = the list, or "plex" / "jellyfin"
     private JellyfinLogin jellyfinLogin;
@@ -83,6 +84,7 @@ public class SettingsActivity extends Screen {
     }
 
     private void buildCategories() {
+        car = Mode.car(this);
         List<String> wanted = wantedCategories();
         if (wanted.equals(categories)) return;
         boolean hadFocus = getCurrentFocus() != null && categoryViews.contains(getCurrentFocus());
@@ -100,15 +102,15 @@ public class SettingsActivity extends Screen {
             row.setId(View.generateViewId());
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(Ui.dp(this, 38));
-            row.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0);
+            row.setMinimumHeight(Ui.dp(this, car ? 58 : 38));
+            row.setPadding(Ui.dp(this, car ? 18 : 14), 0, Ui.dp(this, car ? 18 : 14), 0);
             row.setBackground(categoryBackground());
             row.setFocusable(true);
             row.setClickable(true);
 
             TextView name = new TextView(this);
             name.setText(category);
-            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 19 : 15);
             name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             name.setTextColor(categoryColors(DARK_TEXT, Color.WHITE, Ui.TEXT_DIM));
             name.setDuplicateParentStateEnabled(true);
@@ -130,7 +132,17 @@ public class SettingsActivity extends Screen {
                     render();
                 }
             });
-            row.setOnClickListener(v -> focusFirstOption());
+            // Tap switches category (touch doesn't move focus, so we can't rely on the focus change above).
+            row.setOnClickListener(v -> {
+                if (!category.equals(current)) {
+                    current = category;
+                    modeOpen = false;
+                    leaveService();
+                    render();
+                } else {
+                    focusFirstOption();
+                }
+            });
 
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -176,6 +188,7 @@ public class SettingsActivity extends Screen {
     // ------------------------------------------------------------------ drawing the right-hand side
 
     private void render() {
+        car = Mode.car(this);
         Ui.applyBackground(this, root);
         for (int i = 0; i < categoryViews.size(); i++) categoryViews.get(i).setActivated(categories.get(i).equals(current));
 
@@ -239,7 +252,7 @@ public class SettingsActivity extends Screen {
                 sizeRow("card_size", "Continue Watching size", Prefs.CARD_SIZE, Prefs.cardSize(this));
             }
             TextView tip = new TextView(this);
-            tip.setText("Highlight a size and press left or right on the remote.");
+            tip.setText(car ? "Tap a dot to set the size." : "Highlight a size and press left or right on the remote.");
             tip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
             tip.setTextColor(0xFF8A93A6);
             tip.setPadding(Ui.dp(this, 2), Ui.dp(this, 6), 0, 0);
@@ -340,28 +353,40 @@ public class SettingsActivity extends Screen {
         right.setOrientation(LinearLayout.HORIZONTAL);
         right.setGravity(Gravity.CENTER_VERTICAL);
         right.setDuplicateParentStateEnabled(true);
+        final int[] value = {Watching.clamp(start)};
+        final Runnable[] paintH = new Runnable[1];
         final View[] dots = new View[5];
         for (int i = 0; i < 5; i++) {
             dots[i] = new View(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 14), Ui.dp(this, 6));
-            lp.setMargins(Ui.dp(this, 3), 0, 0, 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, car ? 30 : 14), Ui.dp(this, car ? 12 : 6));
+            lp.setMargins(Ui.dp(this, car ? 5 : 3), 0, 0, 0);
+            if (car) {
+                final int idx = i;
+                dots[i].setClickable(true);
+                dots[i].setOnClickListener(v -> {
+                    value[0] = idx;
+                    Prefs.setInt(this, key, idx);
+                    if (paintH[0] != null) paintH[0].run();
+                    updatePreview();
+                });
+            }
             right.addView(dots[i], lp);
         }
         final TextView name = new TextView(this);
-        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 16 : 14);
         name.setTextColor(Ui.focusColors(DARK_TEXT, Ui.TEXT_DIM));
         name.setDuplicateParentStateEnabled(true);
-        name.setMinWidth(Ui.dp(this, 64));
+        name.setMinWidth(Ui.dp(this, car ? 78 : 64));
         name.setGravity(Gravity.RIGHT);
         right.addView(name);
 
-        final int[] value = {Watching.clamp(start)};
         final Runnable paint = () -> {
             for (int i = 0; i < 5; i++) {
-                dots[i].setBackground(Ui.rounded(this, i <= value[0] ? Ui.accent(this) : 0x55808A9C, 3, 0, 0));
+                dots[i].setBackground(Ui.rounded(this, i <= value[0] ? Ui.accent(this) : 0x55808A9C, car ? 6 : 3, 0, 0));
             }
             name.setText(Watching.SIZE_NAMES[value[0]]);
         };
+        paintH[0] = paint;
         paint.run();
         View row = addRow(tag, label, null, right, () -> {
             value[0] = (value[0] + 1) % 5;   // Select steps through the sizes too
@@ -415,6 +440,13 @@ public class SettingsActivity extends Screen {
                 on -> Prefs.setBool(this, Prefs.SHOW_DAYMONTH, on));
         toggleRow("year", "Show the year", null, Prefs.showYear(this),
                 on -> Prefs.setBool(this, Prefs.SHOW_YEAR, on));
+
+        if (car) {
+            section("HOME SCREEN", false);
+            toggleRow("arrows_left", "Page arrows on the left",
+                    "Which side the grid's up/down arrows sit", Prefs.arrowsLeft(this),
+                    on -> Prefs.setBool(this, Prefs.ARROWS_LEFT, on));
+        }
     }
 
     /** HomeCatch: the Fire TV Home-button catcher. */
@@ -820,9 +852,9 @@ public class SettingsActivity extends Screen {
                 });
         if (modeOpen) {
             String autoName = Mode.name(Mode.detectedMode(this));
-            final int[] modes = {Mode.AUTO, Mode.FIRE_TV, Mode.GOOGLE_TV, Mode.GENERIC};
+            final int[] modes = {Mode.AUTO, Mode.FIRE_TV, Mode.GOOGLE_TV, Mode.GENERIC, Mode.CAR};
             String[] labels = {"Automatic (" + autoName + " on this device)",
-                    Mode.name(Mode.FIRE_TV), Mode.name(Mode.GOOGLE_TV), Mode.name(Mode.GENERIC)};
+                    Mode.name(Mode.FIRE_TV), Mode.name(Mode.GOOGLE_TV), Mode.name(Mode.GENERIC), Mode.name(Mode.CAR)};
             for (int i = 0; i < labels.length; i++) {
                 final int which = modes[i];
                 View opt = valueRowView("mode_opt_" + i, labels[i], null, which == choice ? "Selected" : "", () -> {
@@ -934,8 +966,8 @@ public class SettingsActivity extends Screen {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(this, 44));
-        row.setPadding(Ui.dp(this, 14), Ui.dp(this, 7), Ui.dp(this, 14), Ui.dp(this, 7));
+        row.setMinimumHeight(Ui.dp(this, car ? 60 : 44));
+        row.setPadding(Ui.dp(this, car ? 18 : 14), Ui.dp(this, car ? 11 : 7), Ui.dp(this, car ? 18 : 14), Ui.dp(this, car ? 11 : 7));
         row.setBackground(Ui.rowBackground(this));
         row.setFocusable(true);
         row.setClickable(true);
@@ -947,14 +979,14 @@ public class SettingsActivity extends Screen {
         texts.setDuplicateParentStateEnabled(true);
         TextView l = new TextView(this);
         l.setText(label);
-        l.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        l.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 17 : 15);
         l.setTextColor(Ui.focusColors(DARK_TEXT, Ui.TEXT));
         l.setDuplicateParentStateEnabled(true);
         texts.addView(l);
         if (hint != null) {
             TextView h = new TextView(this);
             h.setText(hint);
-            h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            h.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 13 : 12);
             h.setTextColor(Ui.focusColors(DARK_HINT, Ui.TEXT_DIM));
             h.setDuplicateParentStateEnabled(true);
             texts.addView(h);

@@ -34,11 +34,15 @@ for devices that have been tested, so nothing can go wrong on the rest.
 | Fire TV Stick 4K Max (2nd Gen) | AFTKRT | Fire OS 8 | ✓ | ✓ |
 | Other Fire TV devices | | | ✓ (as an app) | Not yet |
 | Google TV and Android TV (including TVs with their own home screen) | | | ✓ (as your home screen) | Being tested |
-| Other Android devices, phones and tablets (Android 7.1+) | | | ✓ (as your home screen) | Not needed |
+| Android phones, tablets and car head units (Android 7.1+) | | | ✓ (as your home screen) | Not needed |
 
 - **HomeCatch** makes the Home button on your remote open SimpleLauncher instead of Amazon's home
   screen on a Fire TV, or Google's on a Google TV (which ignores the home app setting). Other Android
   devices let you choose your home screen anyway, so they don't need it.
+
+- **Car mode** is a big, touch-first version for Android car head units: larger tiles in a grid,
+  on-screen page arrows, and no Continue Watching. On a touchscreen that isn't a TV, setup asks
+  whether it's a phone/tablet or a head unit; you can also change it in Settings › Information › Running in.
 
 Want your device supported? [Open an issue](../../issues) with its name and model code. SimpleScript
 shows the model code when it connects.

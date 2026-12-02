@@ -44,9 +44,9 @@ final class Watching {
         return Plex.installed(c) || Jellyfin.installed(c);
     }
 
-    /** Whether the row shows at all. */
+    /** Whether the row shows at all. Hidden in Car mode — not for driving. */
     static boolean shown(Context c) {
-        return Prefs.showPlex(c) && available(c);
+        return !Mode.car(c) && Prefs.showPlex(c) && available(c);
     }
 
     /** "CONTINUE WATCHING (PLEX)", "(JELLYFIN)", or just "CONTINUE WATCHING" for both. */

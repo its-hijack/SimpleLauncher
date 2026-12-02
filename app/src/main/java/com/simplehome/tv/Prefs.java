@@ -39,6 +39,7 @@ final class Prefs {
     static final String JELLYFIN_IN_ROW = "jellyfin_in_row";
     static final String SETUP_PLEX = "setup_connect_plex";
     static final String SETUP_JELLYFIN = "setup_connect_jellyfin";
+    static final String ARROWS_LEFT = "car_arrows_left";   // Car mode: page arrows on the left (default right)
 
     static final int DEFAULT_BACKGROUND = 0xFF0C0F15;
 
@@ -106,7 +107,7 @@ final class Prefs {
 
     // ---- home screen layout and sizes (0 = smallest … 4 = largest)
     static boolean gridLayout(Context c) {
-        return get(c).getBoolean(LAYOUT_GRID, false);
+        return get(c).getBoolean(LAYOUT_GRID, Mode.car(c));   // grid is the default in Car mode
     }
 
     static int appSize(Context c) {
@@ -115,6 +116,11 @@ final class Prefs {
 
     static int cardSize(Context c) {
         return get(c).getInt(CARD_SIZE, 2);
+    }
+
+    /** Car mode: true = page arrows on the left of the grid, false = right (default). */
+    static boolean arrowsLeft(Context c) {
+        return get(c).getBoolean(ARROWS_LEFT, false);
     }
 
     static void setInt(Context c, String key, int value) {

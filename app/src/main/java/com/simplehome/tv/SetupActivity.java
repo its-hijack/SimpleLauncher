@@ -33,7 +33,7 @@ import java.util.Map;
  */
 public class SetupActivity extends Screen {
 
-    private static final int WELCOME = 0, APPS = 1, LOOK = 2, SERVICES = 3, PLEX = 4, JELLYFIN = 5, DONE = 6;
+    private static final int WELCOME = 0, APPS = 1, LOOK = 2, SERVICES = 3, PLEX = 4, JELLYFIN = 5, DONE = 6, DEVICE = 7;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private LinearLayout root;
@@ -125,11 +125,14 @@ public class SetupActivity extends Screen {
     /** The steps after Welcome, skipping whatever doesn't apply. */
     private List<Integer> steps() {
         List<Integer> list = new java.util.ArrayList<>();
+        // On a touch device that isn't a TV, ask first whether it's a phone/tablet or a car head unit.
+        if (Mode.isTouchNonTv(this)) list.add(DEVICE);
         list.add(APPS);
         list.add(LOOK);
-        if (Watching.available(this)) list.add(SERVICES);
-        if (wantPlex && Plex.installed(this)) list.add(PLEX);
-        if (wantJellyfin && Jellyfin.installed(this)) list.add(JELLYFIN);
+        boolean car = Mode.car(this);   // Car mode hides Continue Watching, so skip the services steps
+        if (!car && Watching.available(this)) list.add(SERVICES);
+        if (!car && wantPlex && Plex.installed(this)) list.add(PLEX);
+        if (!car && wantJellyfin && Jellyfin.installed(this)) list.add(JELLYFIN);
         list.add(DONE);
         return list;
     }
@@ -185,6 +188,7 @@ public class SetupActivity extends Screen {
 
         switch (s) {
             case WELCOME: welcome(); break;
+            case DEVICE: deviceType(); break;
             case APPS: pickApps(); break;
             case LOOK: look(); break;
             case SERVICES: services(); break;
@@ -247,6 +251,7 @@ public class SetupActivity extends Screen {
         // What we detected
         boolean fire = Mode.fireTv(this);
         boolean google = !fire && Mode.googleTv(this);
+        boolean touch = !fire && !google && Mode.isTouchNonTv(this);   // phone, tablet or head unit: ask next
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(Ui.rounded(this, 0xFF151922, 10, 0, 0));
@@ -256,6 +261,8 @@ public class SetupActivity extends Screen {
                 ? "SimpleLauncher will run in Fire TV mode, with HomeCatch and the Amazon Home button."
                 : google
                 ? "SimpleLauncher will run in Google TV mode, with HomeCatch and the " + Mode.homeButtonLabel(this) + " button."
+                : touch
+                ? "We'll check whether this is a phone, tablet or car head unit next."
                 : "SimpleLauncher will run in generic mode, with a Return home button for your device's own home screen.",
                 13, Ui.TEXT_DIM));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -265,11 +272,13 @@ public class SetupActivity extends Screen {
         content.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         buttons.setGravity(Gravity.CENTER);
-        addButton(fire || google ? "Use generic mode instead" : "Use Fire TV mode instead", false, () -> {
-            Mode.setOverride(this, fire || google ? Mode.GENERIC : Mode.FIRE_TV);
-            show(WELCOME);
-        });
-        View start = addButton("Get started", true, () -> show(APPS, 1));
+        if (!touch) {
+            addButton(fire || google ? "Use generic mode instead" : "Use Fire TV mode instead", false, () -> {
+                Mode.setOverride(this, fire || google ? Mode.GENERIC : Mode.FIRE_TV);
+                show(WELCOME);
+            });
+        }
+        View start = addButton("Get started", true, () -> show(steps().get(0), 1));
         start.requestFocus();
 
         if (introPending) {
@@ -329,6 +338,56 @@ public class SetupActivity extends Screen {
         introViews.clear();
     }
 
+    // ------------------------------------------------------------------ Device type (touch devices)
+
+    /** On a touchscreen that isn't a TV: phone/tablet (Generic) or car head unit (Car mode). */
+    private void deviceType() {
+        LinearLayout box = column();
+        box.addView(heading("What kind of device is this?",
+                "This sets how SimpleLauncher looks and behaves. You can change it in Settings › Information › Running in."));
+
+        LinearLayout cards = new LinearLayout(this);
+        cards.setOrientation(LinearLayout.HORIZONTAL);
+        View phone = deviceCard("Phone or tablet", "The standard SimpleLauncher, with normal-sized tiles.", Mode.GENERIC);
+        View car = deviceCard("Car head unit", "Big touch tiles and page arrows, made for the road.", Mode.CAR);
+        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        a.setMargins(0, 0, Ui.dp(this, 10), 0);
+        LinearLayout.LayoutParams b = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        b.setMargins(Ui.dp(this, 10), 0, 0, 0);
+        cards.addView(phone, a);
+        cards.addView(car, b);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        clp.setMargins(0, Ui.dp(this, 16), 0, 0);
+        box.addView(cards, clp);
+        content.addView(box);
+
+        addButton("Back", false, () -> show(WELCOME, -1));
+        (Mode.looksLikeHeadUnit(this) ? car : phone).requestFocus();
+    }
+
+    private View deviceCard(String title, String sub, final int mode) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(Ui.dp(this, 24), Ui.dp(this, 24), Ui.dp(this, 24), Ui.dp(this, 24));
+        card.setFocusable(true);
+        card.setClickable(true);
+        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+        bg.addState(new int[]{android.R.attr.state_focused}, Ui.rounded(this, 0xFF171C26, 16, 3, Color.WHITE));
+        bg.addState(new int[]{}, Ui.rounded(this, 0xFF121620, 16, 3, 0xFF232836));
+        card.setBackground(bg);
+        card.addView(text(title, 24, Color.WHITE));
+        TextView s = text(sub, 15, Ui.TEXT_DIM);
+        s.setPadding(0, Ui.dp(this, 8), 0, 0);
+        s.setLineSpacing(0, 1.2f);
+        card.addView(s);
+        card.setOnClickListener(v -> {
+            Mode.setOverride(this, mode);
+            show(next(DEVICE), 1);
+        });
+        return card;
+    }
+
     // ------------------------------------------------------------------ Pick your apps
 
     private void pickApps() {
@@ -373,7 +432,7 @@ public class SetupActivity extends Screen {
             if (grid.getChildCount() > 0) grid.getChildAt(0).requestFocus();
         }
         content.addView(box);
-        addButton("Back", false, () -> show(WELCOME, -1));
+        addButton("Back", false, () -> show(previous(APPS), -1));
         View next = addButton("Continue", true, () -> show(next(APPS), 1));
         if (apps == null) next.requestFocus();
     }
@@ -1081,12 +1140,13 @@ public class SetupActivity extends Screen {
     }
 
     private View addButton(String label, boolean primary, Runnable onClick) {
+        boolean car = Mode.car(this);
         TextView b = new TextView(this);
         b.setText(label);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 16 : 14);
         b.setGravity(Gravity.CENTER);
-        b.setMinHeight(Ui.dp(this, 38));
-        b.setPadding(Ui.dp(this, 22), Ui.dp(this, 8), Ui.dp(this, 22), Ui.dp(this, 8));
+        b.setMinHeight(Ui.dp(this, car ? 52 : 38));
+        b.setPadding(Ui.dp(this, car ? 28 : 22), Ui.dp(this, car ? 13 : 8), Ui.dp(this, car ? 28 : 22), Ui.dp(this, car ? 13 : 8));
         b.setBackgroundResource(R.drawable.pill_bg);
         b.setTextColor(getResources().getColorStateList(R.color.pill_text, getTheme()));
         if (primary) b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));

@@ -11,8 +11,8 @@ plugins {
 // Raise versionCode by 1 for every build you install or release.
 // ---------------------------------------------------------------------------------------
 def releaseVersion = 'V1'
-def buildDate = '241126'
-def buildVersion = '3.5'
+def buildDate = '021226'
+def buildVersion = '3.6'
 
 android {
     namespace 'com.simplehome.tv'
@@ -22,7 +22,7 @@ android {
         applicationId 'com.simplehome.tv'
         minSdk 25          // Fire OS 6+
         targetSdk 28       // Fire OS 7 (Android 9)
-        versionCode 19
+        versionCode 20
         versionName "${releaseVersion} (${buildDate}-${buildVersion})"
 
         // Shown in Settings → Information

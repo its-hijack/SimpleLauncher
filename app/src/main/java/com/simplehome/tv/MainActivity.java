@@ -18,8 +18,10 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextClock;
 import android.widget.TextView;
 
@@ -42,10 +44,19 @@ public class MainActivity extends Activity {
     private int loadGeneration = 0;
 
     private View root;
+    private ImageView logo;
     private TextClock clock;
     private TextClock ampm;
     private TextClock date;
+    private FrameLayout bodyFrame;
+    private android.widget.ScrollView bodyScroll;
     private LinearLayout body;
+
+    // Car mode: big touch-first UI with page-arrow buttons over the scroll area.
+    private boolean car;
+    private LinearLayout gridArrows;      // up / label / down, floated at the side
+    private LinearLayout rowArrows;       // prev / label / next, under the row
+    private TextView gridUp, gridDown, gridPage, rowPrev, rowNext, rowPage;
     private View appsSection;
     private View appsScroll;
     private LinearLayout appsRow;
@@ -79,9 +90,12 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         root = findViewById(R.id.root);
+        logo = findViewById(R.id.logo);
         clock = findViewById(R.id.clock);
         ampm = findViewById(R.id.ampm);
         date = findViewById(R.id.date);
+        bodyFrame = findViewById(R.id.body_frame);
+        bodyScroll = findViewById(R.id.body_scroll);
         body = findViewById(R.id.body);
         appsSection = findViewById(R.id.apps_section);
         appsScroll = findViewById(R.id.apps_scroll);
@@ -108,7 +122,11 @@ public class MainActivity extends Activity {
         // The white outline that glides between tiles.
         ring = new FocusRing(this);
         root.getViewTreeObserver().addOnGlobalFocusChangeListener((oldFocus, newFocus) -> onFocusMoved(newFocus));
-        root.getViewTreeObserver().addOnScrollChangedListener(() -> ring.follow());
+        root.getViewTreeObserver().addOnScrollChangedListener(() -> {
+            ring.follow();
+            updateCarArrows();
+        });
+        root.getViewTreeObserver().addOnGlobalLayoutListener(this::updateCarArrows);
 
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -168,29 +186,190 @@ public class MainActivity extends Activity {
     }
 
     private void applySettings() {
+        car = Mode.car(this);
         Ui.applyBackground(this, root);
         Ui.applyClock(this, clock, ampm, date);
+        applyCarChrome();
         appsSection.setVisibility(Prefs.showApps(this) ? View.VISIBLE : View.GONE);
-        plexSection.setVisibility(Watching.shown(this) ? View.VISIBLE : View.GONE);
+        boolean cw = Watching.shown(this);
+        plexSection.setVisibility(cw ? View.VISIBLE : View.GONE);
         watchLabel.setText(Watching.title(this));
         ((TextView) findViewById(R.id.btn_amazon)).setText(Mode.homeButtonLabel(this));
 
         // Layout: Grid puts Continue Watching first and the apps in a grid underneath.
         grid = Prefs.gridLayout(this);
-        String key = grid + "/" + Prefs.appSize(this) + "/" + Prefs.cardSize(this);
+        String key = car + "/" + cw + "/" + grid + "/" + Prefs.appSize(this) + "/" + Prefs.cardSize(this);
         if (!key.equals(layoutKey)) {
             layoutKey = key;
             body.removeView(appsSection);
             body.removeView(plexSection);
             body.addView(grid ? plexSection : appsSection);
             body.addView(grid ? appsSection : plexSection);
-            setTopMargin(grid ? plexSection : appsSection, grid ? 26 : 50);
+            // Centre the apps on screen when there's no Continue Watching row; otherwise sit near the top.
+            body.setGravity(cw ? Gravity.TOP : Gravity.CENTER_VERTICAL);
+            int firstTop = cw ? (grid ? 26 : 50) : (car ? 4 : 0);
+            setTopMargin(grid ? plexSection : appsSection, firstTop);
             setTopMargin(grid ? appsSection : plexSection, grid ? 14 : 18);
+            appsGrid.setGravity(car ? Gravity.CENTER_HORIZONTAL : Gravity.LEFT);
             appsScroll.setVisibility(grid ? View.GONE : View.VISIBLE);
             appsGrid.setVisibility(grid ? View.VISIBLE : View.GONE);
             if (!byPkg.isEmpty()) renderApps();   // otherwise the app list is still loading
             if (Plex.cache != null || Jellyfin.cache != null) renderWatching(cards());
         }
+        positionCarArrows();
+        root.post(this::updateCarArrows);
+    }
+
+    // ------------------------------------------------------------------ Car mode chrome
+
+    /** Bigger clock, logo and buttons in Car mode; normal sizes otherwise. */
+    private void applyCarChrome() {
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 56 : 40);
+        ampm.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 24 : 18);
+        date.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 16 : 14);
+        ViewGroup.LayoutParams lp = logo.getLayoutParams();
+        lp.height = Ui.dp(this, car ? 68 : 52);
+        logo.setLayoutParams(lp);
+        for (int id : new int[]{R.id.btn_amazon, R.id.btn_apps, R.id.btn_settings}) {
+            TextView b = findViewById(id);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 18 : 14);
+            b.setMinHeight(Ui.dp(this, car ? 56 : 36));
+            int px = Ui.dp(this, car ? 24 : 18), py = Ui.dp(this, car ? 14 : 8);
+            b.setPadding(px, py, px, py);
+        }
+        ((TextView) findViewById(R.id.btn_apps)).setText(car ? "Apps" : "App Selection");
+        ensureCarArrows();
+    }
+
+    private void ensureCarArrows() {
+        if (gridArrows != null || bodyFrame == null) return;
+        gridArrows = new LinearLayout(this);
+        gridArrows.setOrientation(LinearLayout.VERTICAL);
+        gridArrows.setGravity(Gravity.CENTER_HORIZONTAL);
+        gridUp = arrowButton("▲", () -> pageGrid(-1));
+        gridPage = pageLabel();
+        gridDown = arrowButton("▼", () -> pageGrid(1));
+        gridArrows.addView(gridUp);
+        gridArrows.addView(gridPage);
+        gridArrows.addView(gridDown);
+        gridArrows.setVisibility(View.GONE);
+        bodyFrame.addView(gridArrows, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        rowArrows = new LinearLayout(this);
+        rowArrows.setOrientation(LinearLayout.HORIZONTAL);
+        rowArrows.setGravity(Gravity.CENTER_VERTICAL);
+        rowPrev = arrowButton("◀", () -> pageRow(-1));
+        rowPage = pageLabel();
+        rowPage.setMinWidth(Ui.dp(this, 44));
+        rowNext = arrowButton("▶", () -> pageRow(1));
+        rowArrows.addView(rowPrev);
+        rowArrows.addView(rowPage);
+        rowArrows.addView(rowNext);
+        rowArrows.setVisibility(View.GONE);
+        bodyFrame.addView(rowArrows, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private TextView arrowButton(String glyph, final Runnable onTap) {
+        TextView t = new TextView(this);
+        t.setText(glyph);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        t.setGravity(Gravity.CENTER);
+        int d = Ui.dp(this, 60);
+        t.setWidth(d);
+        t.setHeight(d);
+        t.setBackground(Ui.rounded(this, 0x24FFFFFF, 30, 0, 0));
+        t.setClickable(true);
+        t.setFocusable(false);
+        int m = Ui.dp(this, 7);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(m, m, m, m);
+        t.setLayoutParams(lp);
+        t.setOnClickListener(v -> onTap.run());
+        return t;
+    }
+
+    private TextView pageLabel() {
+        TextView t = new TextView(this);
+        t.setTextColor(0xFF8A93A6);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setGravity(Gravity.CENTER);
+        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private void positionCarArrows() {
+        if (gridArrows == null) return;
+        FrameLayout.LayoutParams g = (FrameLayout.LayoutParams) gridArrows.getLayoutParams();
+        boolean left = Prefs.arrowsLeft(this);
+        g.gravity = Gravity.CENTER_VERTICAL | (left ? Gravity.LEFT : Gravity.RIGHT);
+        int m = Ui.dp(this, 6);
+        g.setMargins(m, m, m, m);
+        gridArrows.setLayoutParams(g);
+        FrameLayout.LayoutParams r = (FrameLayout.LayoutParams) rowArrows.getLayoutParams();
+        r.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        r.setMargins(0, 0, 0, Ui.dp(this, 10));
+        rowArrows.setLayoutParams(r);
+    }
+
+    /** Shows the page arrows only when there's more than a screenful, and dims them at the ends. */
+    private void updateCarArrows() {
+        if (gridArrows == null) return;
+        if (!car) {
+            gridArrows.setVisibility(View.GONE);
+            rowArrows.setVisibility(View.GONE);
+            return;
+        }
+        int vp = bodyScroll.getHeight(), content = body.getHeight();
+        boolean gridOverflow = grid && vp > 0 && content > vp + Ui.dp(this, 2);
+        gridArrows.setVisibility(gridOverflow ? View.VISIBLE : View.GONE);
+        if (gridOverflow) {
+            int sy = bodyScroll.getScrollY(), max = Math.max(0, content - vp);
+            setArrowEnabled(gridUp, sy > 2);
+            setArrowEnabled(gridDown, sy < max - 2);
+            int pages = Math.max(1, (int) Math.ceil(content / (float) vp));
+            gridPage.setText(Math.min(pages, Math.round(sy / (float) vp) + 1) + "/" + pages);
+        }
+        int rvp = appsScroll.getWidth(), rcontent = appsRow.getWidth();
+        boolean rowOverflow = !grid && appsSection.getVisibility() == View.VISIBLE
+                && rvp > 0 && rcontent > rvp + Ui.dp(this, 2);
+        rowArrows.setVisibility(rowOverflow ? View.VISIBLE : View.GONE);
+        if (rowOverflow) {
+            int sx = ((HorizontalScrollView) appsScroll).getScrollX(), max = Math.max(0, rcontent - rvp);
+            setArrowEnabled(rowPrev, sx > 2);
+            setArrowEnabled(rowNext, sx < max - 2);
+            int pages = Math.max(1, (int) Math.ceil(rcontent / (float) rvp));
+            rowPage.setText(Math.min(pages, Math.round(sx / (float) rvp) + 1) + "/" + pages);
+        }
+    }
+
+    private void setArrowEnabled(TextView t, boolean on) {
+        t.setAlpha(on ? 1f : 0.3f);
+        t.setClickable(on);
+    }
+
+    private void pageGrid(int dir) {
+        int step = (int) (bodyScroll.getHeight() * 0.86f);
+        if (step > 0) bodyScroll.smoothScrollBy(0, dir * step);
+    }
+
+    private void pageRow(int dir) {
+        HorizontalScrollView hs = (HorizontalScrollView) appsScroll;
+        int step = (int) (hs.getWidth() * 0.86f);
+        if (step > 0) hs.smoothScrollBy(dir * step, 0);
+    }
+
+    /** Car grid: how many tiles across (2–5), from the app-size setting. */
+    private int carCols() {
+        return 5 - Math.max(0, Math.min(3, Prefs.appSize(this)));
+    }
+
+    /** Car tile width in dp for the classic row. */
+    private int carRowWidth() {
+        return new int[]{150, 174, 198, 226, 256}[Watching.clamp(Prefs.appSize(this))];
     }
 
     private void setTopMargin(View v, int dp) {
@@ -228,7 +407,18 @@ public class MainActivity extends Activity {
         Object tag = focused != null && (isInside(focused, appsRow) || isInside(focused, appsGrid))
                 ? focused.getTag() : savedFocusTag;
 
-        int w = Watching.appTileWidth(grid, Prefs.appSize(this));
+        int carAcross = 0;
+        int w;
+        if (car && grid) {
+            carAcross = carCols();
+            float widthDp = getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density;
+            float avail = widthDp - 84 - 12 - 84;   // root padding, grid padding, reserved side-arrow space
+            w = Math.max(80, (int) ((avail - (carAcross - 1) * Ui.GAP) / carAcross));
+        } else if (car) {
+            w = carRowWidth();
+        } else {
+            w = Watching.appTileWidth(grid, Prefs.appSize(this));
+        }
         List<View> tiles = new ArrayList<>();
         for (String pkg : visibleFavourites()) {
             final Apps.Entry e = byPkg.get(pkg);
@@ -255,9 +445,14 @@ public class MainActivity extends Activity {
         appsRow.removeAllViews();
         appsGrid.removeAllViews();
         if (grid) {
-            // As many across as fit the screen at this size.
-            float widthDp = getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density;
-            int across = Math.max(1, (int) ((widthDp - 84 - 12 + Ui.GAP) / (w + Ui.GAP)));
+            // Car mode uses a fixed number across; otherwise as many as fit the screen at this size.
+            int across;
+            if (carAcross > 0) {
+                across = carAcross;
+            } else {
+                float widthDp = getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density;
+                across = Math.max(1, (int) ((widthDp - 84 - 12 + Ui.GAP) / (w + Ui.GAP)));
+            }
             LinearLayout line = null;
             for (int i = 0; i < tiles.size(); i++) {
                 if (i % across == 0) {
@@ -276,15 +471,21 @@ public class MainActivity extends Activity {
             for (View t : tiles) appsRow.addView(t, Ui.rowItemParams(this));
         }
 
-        ViewGroup holder = grid ? appsGrid : appsRow;
-        View target = tag != null ? holder.findViewWithTag(tag) : null;
-        if (target != null) {
-            target.requestFocus();
-        } else if (firstRender || getCurrentFocus() == null || (tag != null && tag.toString().startsWith("app:"))) {
-            focusFirstApp();
+        if (car) {
+            // Touch device: no d-pad focus highlight to manage.
+            ring.hide();
+        } else {
+            ViewGroup holder = grid ? appsGrid : appsRow;
+            View target = tag != null ? holder.findViewWithTag(tag) : null;
+            if (target != null) {
+                target.requestFocus();
+            } else if (firstRender || getCurrentFocus() == null || (tag != null && tag.toString().startsWith("app:"))) {
+                focusFirstApp();
+            }
         }
         firstRender = false;
         savedFocusTag = null;
+        root.post(this::updateCarArrows);
     }
 
     private View firstTile() {
@@ -295,6 +496,10 @@ public class MainActivity extends Activity {
     }
 
     private void focusFirstApp() {
+        if (car) {
+            ring.hide();
+            return;
+        }
         View first = firstTile();
         if (appsSection.getVisibility() == View.VISIBLE && first != null) {
             first.requestFocus();
@@ -491,6 +696,10 @@ public class MainActivity extends Activity {
 
     /** Move the gliding outline to the newly selected tile, or hide it for buttons. */
     private void onFocusMoved(View v) {
+        if (car) {
+            ring.hide();
+            return;
+        }
         Object tag = v != null ? v.getTag() : null;
         if (tag instanceof String && (((String) tag).startsWith("app:") || ((String) tag).startsWith("plex:")
                 || ((String) tag).startsWith("jf:") || tag.equals("choose")) && v instanceof ViewGroup && ((ViewGroup) v).getChildCount() > 0) {

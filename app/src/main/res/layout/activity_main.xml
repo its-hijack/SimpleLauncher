@@ -88,12 +88,20 @@
             android:text="Settings" />
     </LinearLayout>
 
-    <!-- Everything under the top bar. Scrolls when the grid has more apps than fit. -->
-    <ScrollView
-        android:id="@+id/body_scroll"
+    <!-- Everything under the top bar. Scrolls when there are more apps than fit.
+         The frame lets Car mode float page-arrow buttons over the scrolling area. -->
+    <FrameLayout
+        android:id="@+id/body_frame"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
+    <ScrollView
+        android:id="@+id/body_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
         android:clipChildren="false"
         android:clipToPadding="false"
         android:fillViewport="true"
@@ -208,4 +216,5 @@
     </LinearLayout>
     </LinearLayout>
     </ScrollView>
+    </FrameLayout>
 </LinearLayout>
