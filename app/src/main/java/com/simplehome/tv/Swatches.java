@@ -120,13 +120,22 @@ final class Swatches {
     private static void pictures(final Activity a, boolean big, LinearLayout content) {
         LinearLayout row = new LinearLayout(a);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView thumb = new ImageView(a);
-        thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
         android.graphics.Bitmap pic = Wallpapers.current(a);
-        if (pic != null) thumb.setImageBitmap(pic);
-        thumb.setBackground(Ui.rounded(a, 0xFF1E2430, 10, 0, 0));
-        thumb.setClipToOutline(true);
-        row.addView(thumb, new LinearLayout.LayoutParams(dp(a, big ? 150 : 130), dp(a, big ? 84 : 73)));
+        LinearLayout.LayoutParams thumbSize = new LinearLayout.LayoutParams(dp(a, big ? 150 : 130), dp(a, big ? 84 : 73));
+        if (pic != null) {
+            ImageView thumb = new ImageView(a);
+            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumb.setImageBitmap(pic);
+            thumb.setBackground(Ui.rounded(a, 0xFF1E2430, 10, 0, 0));
+            thumb.setClipToOutline(true);
+            row.addView(thumb, thumbSize);
+        } else {
+            // No picture yet: say so, rather than an empty box.
+            TextView none = caption(a, "No picture yet", big);
+            none.setGravity(Gravity.CENTER);
+            none.setBackground(Ui.rounded(a, 0xFF1E2430, 10, 1, 0x24FFFFFF));
+            row.addView(none, thumbSize);
+        }
         LinearLayout side = new LinearLayout(a);
         side.setOrientation(LinearLayout.VERTICAL);
         side.setPadding(dp(a, 14), 0, 0, 0);
@@ -134,8 +143,12 @@ final class Swatches {
         choose.setTag("bg:choose");
         choose.setOnClickListener(v -> Pictures.choose(a));
         side.addView(choose, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        side.addView(caption(a, pic != null ? "In use now. SimpleLauncher keeps its own copy." : "SimpleLauncher keeps its own copy, so the original can go.", big), gap(a, 6));
-        row.addView(side, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView note = caption(a, pic != null ? "In use now. SimpleLauncher keeps its own copy." : "SimpleLauncher keeps its own copy, so the original can go.", big);
+        note.setMaxWidth(dp(a, 300));
+        side.addView(note, gap(a, 6));
+        // Sized to its contents: in Settings this sits in a row that wraps its contents, where a
+        // weighted (0-wide) column ends up squashed to a sliver.
+        row.addView(side, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         content.addView(row, gap(a, 12));
     }
 
