@@ -539,7 +539,7 @@ public class SettingsActivity extends Screen {
     private View panel(View inner) {
         LinearLayout box = new LinearLayout(this);
         box.setPadding(Ui.dp(this, 4), Ui.dp(this, car ? 6 : 4), 0, Ui.dp(this, 6));
-        box.addView(inner);
+        box.addView(inner, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return box;
     }
 

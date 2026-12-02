@@ -55,9 +55,11 @@ final class Swatches {
         seg.addView(pictureSeg);
         box.addView(seg, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // The swatches get the full width of the page. (Left to the default, Android sized this to
+        // match the Colour | Picture switch above it and cut the swatches off after two.)
         final LinearLayout content = new LinearLayout(a);
         content.setOrientation(LinearLayout.VERTICAL);
-        box.addView(content);
+        box.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         final Runnable[] show = new Runnable[1];
         show[0] = () -> {
