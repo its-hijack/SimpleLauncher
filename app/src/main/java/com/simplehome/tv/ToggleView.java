@@ -31,7 +31,8 @@ public class ToggleView extends View {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        setMeasuredDimension(Ui.dp(getContext(), 40), Ui.dp(getContext(), 24));
+        boolean car = Mode.car(getContext());   // a finger-sized switch in Car mode
+        setMeasuredDimension(Ui.dp(getContext(), car ? 56 : 40), Ui.dp(getContext(), car ? 32 : 24));
     }
 
     @Override

@@ -44,6 +44,7 @@ public class SettingsActivity extends Screen {
     private String returnFocusTo;   // option to re-select after coming back from a picker
     private boolean modeOpen;        // "Running in" drop-down
     private boolean car;             // Car mode: bigger, touch-first settings
+    private Boolean categoriesCar;   // the mode the category list was last drawn for
     private String lastCategory;     // for the fade/slide when switching category
     private String service;          // External Services: null = the list, or "plex" / "jellyfin"
     private JellyfinLogin jellyfinLogin;
@@ -85,8 +86,12 @@ public class SettingsActivity extends Screen {
 
     private void buildCategories() {
         car = Mode.car(this);
+        applyCarChrome();
         List<String> wanted = wantedCategories();
-        if (wanted.equals(categories)) return;
+        // Redraw when the list changes, and also when the mode flips between Car and the rest
+        // (the rows are sized differently), which the old check missed.
+        if (wanted.equals(categories) && Boolean.valueOf(car).equals(categoriesCar)) return;
+        categoriesCar = car;
         boolean hadFocus = getCurrentFocus() != null && categoryViews.contains(getCurrentFocus());
 
         LinearLayout box = findViewById(R.id.categories);
@@ -102,15 +107,15 @@ public class SettingsActivity extends Screen {
             row.setId(View.generateViewId());
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(Ui.dp(this, car ? 58 : 38));
-            row.setPadding(Ui.dp(this, car ? 18 : 14), 0, Ui.dp(this, car ? 18 : 14), 0);
+            row.setMinimumHeight(Ui.dp(this, car ? 66 : 38));
+            row.setPadding(Ui.dp(this, car ? 20 : 14), 0, Ui.dp(this, car ? 20 : 14), 0);
             row.setBackground(categoryBackground());
             row.setFocusable(true);
             row.setClickable(true);
 
             TextView name = new TextView(this);
             name.setText(category);
-            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 19 : 15);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 20 : 15);
             name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             name.setTextColor(categoryColors(DARK_TEXT, Color.WHITE, Ui.TEXT_DIM));
             name.setDuplicateParentStateEnabled(true);
@@ -118,7 +123,7 @@ public class SettingsActivity extends Screen {
 
             TextView chevron = new TextView(this);
             chevron.setText("\u203A");
-            chevron.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            chevron.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 22 : 18);
             chevron.setTextColor(categoryColors(DARK_TEXT, Color.WHITE, 0xFF5A6275));
             chevron.setDuplicateParentStateEnabled(true);
             row.addView(chevron);
@@ -146,12 +151,33 @@ public class SettingsActivity extends Screen {
 
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMargins(0, 0, 0, Ui.dp(this, 4));
+            lp.setMargins(0, 0, 0, Ui.dp(this, car ? 8 : 4));
             box.addView(row, lp);
             categoryViews.add(row);
         }
         rendering = false;
         if (hadFocus) currentCategoryView().requestFocus();
+    }
+
+    /** Car mode: a wider category column and a bigger logo and title, as in the mock-up. */
+    private void applyCarChrome() {
+        View box = findViewById(R.id.categories);
+        if (box == null || !(box.getParent() instanceof LinearLayout)) return;
+        LinearLayout column = (LinearLayout) box.getParent();
+        ViewGroup.LayoutParams clp = column.getLayoutParams();
+        clp.width = Ui.dp(this, car ? 300 : 225);
+        column.setLayoutParams(clp);
+        if (column.getChildAt(0) instanceof LinearLayout) {
+            LinearLayout header = (LinearLayout) column.getChildAt(0);
+            if (header.getChildCount() >= 2) {
+                View logo = header.getChildAt(0);
+                ViewGroup.LayoutParams llp = logo.getLayoutParams();
+                llp.height = Ui.dp(this, car ? 44 : 33);
+                logo.setLayoutParams(llp);
+                ((TextView) header.getChildAt(1)).setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 30 : 23);
+            }
+        }
+        root.setPadding(Ui.dp(this, car ? 30 : 42), Ui.dp(this, car ? 24 : 32), Ui.dp(this, car ? 30 : 42), 0);
     }
 
     private View currentCategoryView() {
@@ -161,9 +187,10 @@ public class SettingsActivity extends Screen {
 
     private StateListDrawable categoryBackground() {
         StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, Ui.rounded(this, Color.WHITE, 8, 0, 0));
-        s.addState(new int[]{android.R.attr.state_activated}, Ui.rounded(this, 0xFF1E2430, 8, 0, 0));
-        s.addState(new int[]{}, Ui.rounded(this, Color.TRANSPARENT, 8, 0, 0));
+        int r = car ? 14 : 8;
+        s.addState(new int[]{android.R.attr.state_focused}, Ui.rounded(this, Color.WHITE, r, 0, 0));
+        s.addState(new int[]{android.R.attr.state_activated}, Ui.rounded(this, 0xFF1E2430, r, 0, 0));
+        s.addState(new int[]{}, Ui.rounded(this, Color.TRANSPARENT, r, 0, 0));
         s.setEnterFadeDuration(150);
         s.setExitFadeDuration(150);
         return s;
@@ -229,6 +256,10 @@ public class SettingsActivity extends Screen {
     }
 
     private void homeScreen() {
+        if (car) {
+            carHomeScreen();
+            return;
+        }
         // Layout and the two sizes on the left, with a little home screen on the right that follows along.
         LinearLayout split = new LinearLayout(this);
         split.setOrientation(LinearLayout.HORIZONTAL);
@@ -291,6 +322,21 @@ public class SettingsActivity extends Screen {
                     () -> Apps.toast(this, "Install the Plex or Jellyfin app to use this row"));
             row.setAlpha(0.45f);
         }
+    }
+
+    /** Car mode's Home screen page: big layout cards, a fat size slider and finger-sized rows. */
+    private void carHomeScreen() {
+        list.addView(CarUi.section(this, "LAYOUT", true));
+        list.addView(CarUi.layoutCards(this, null));
+        list.addView(CarUi.section(this, "TILE SIZE", false));
+        list.addView(CarUi.sizePanel(this, null));
+        list.addView(CarUi.section(this, "HOME SCREEN ROWS", false));
+        toggleRow("apps", "Your apps", null, Prefs.showApps(this), on -> Prefs.setBool(this, Prefs.SHOW_APPS, on));
+        ToggleView off = new ToggleView(this);
+        off.setOn(false);
+        View row = addRow("plex_row", "Continue Watching", "Hidden in Car mode — not for driving", off,
+                () -> Apps.toast(this, "Continue Watching is hidden in Car mode"));
+        row.setAlpha(0.5f);
     }
 
     private void updatePreview() {
@@ -899,13 +945,13 @@ public class SettingsActivity extends Screen {
     private void section(String title, boolean first) {
         TextView t = new TextView(this);
         t.setText(title);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 13 : 11);
         t.setLetterSpacing(0.15f);
         t.setTextColor(0xFF8A93A6);
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, Ui.dp(this, first ? 4 : 16), 0, Ui.dp(this, 2));
+        lp.setMargins(0, Ui.dp(this, first ? 4 : (car ? 20 : 16)), 0, Ui.dp(this, car ? 6 : 2));
         list.addView(t, lp);
     }
 
@@ -925,7 +971,7 @@ public class SettingsActivity extends Screen {
     private View valueRowView(String tag, String label, String hint, String value, Runnable onClick) {
         TextView v = new TextView(this);
         v.setText(value);
-        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 17 : 14);
         v.setTextColor(Ui.focusColors(DARK_TEXT, Ui.TEXT_DIM));
         v.setDuplicateParentStateEnabled(true);
         return addRow(tag, label, hint, v, onClick);
@@ -966,9 +1012,9 @@ public class SettingsActivity extends Screen {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(Ui.dp(this, car ? 60 : 44));
-        row.setPadding(Ui.dp(this, car ? 18 : 14), Ui.dp(this, car ? 11 : 7), Ui.dp(this, car ? 18 : 14), Ui.dp(this, car ? 11 : 7));
-        row.setBackground(Ui.rowBackground(this));
+        row.setMinimumHeight(Ui.dp(this, car ? 66 : 44));
+        row.setPadding(Ui.dp(this, car ? 20 : 14), Ui.dp(this, car ? 12 : 7), Ui.dp(this, car ? 20 : 14), Ui.dp(this, car ? 12 : 7));
+        row.setBackground(car ? carRowBackground() : Ui.rowBackground(this));
         row.setFocusable(true);
         row.setClickable(true);
         row.setTag(tag);
@@ -979,7 +1025,7 @@ public class SettingsActivity extends Screen {
         texts.setDuplicateParentStateEnabled(true);
         TextView l = new TextView(this);
         l.setText(label);
-        l.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 17 : 15);
+        l.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 19 : 15);
         l.setTextColor(Ui.focusColors(DARK_TEXT, Ui.TEXT));
         l.setDuplicateParentStateEnabled(true);
         texts.addView(l);
@@ -1002,9 +1048,17 @@ public class SettingsActivity extends Screen {
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, Ui.dp(this, 5), 0, 0);
+        lp.setMargins(0, Ui.dp(this, car ? 8 : 5), 0, 0);
         list.addView(row, lp);
         return row;
+    }
+
+    private StateListDrawable carRowBackground() {
+        StateListDrawable s = new StateListDrawable();
+        s.addState(new int[]{android.R.attr.state_pressed}, Ui.rounded(this, 0xFF232A37, 14, 0, 0));
+        s.addState(new int[]{android.R.attr.state_focused}, Ui.rounded(this, Color.WHITE, 14, 0, 0));
+        s.addState(new int[]{}, Ui.rounded(this, CarUi.PANEL, 14, 0, 0));
+        return s;
     }
 
     /** A read-only block of label/value lines (focusable so the remote can scroll to it). */

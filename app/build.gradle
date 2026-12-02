@@ -22,7 +22,7 @@ android {
         applicationId 'com.simplehome.tv'
         minSdk 25          // Fire OS 6+
         targetSdk 28       // Fire OS 7 (Android 9)
-        versionCode 20
+        versionCode 21
         versionName "${releaseVersion} (${buildDate}-${buildVersion})"
 
         // Shown in Settings → Information

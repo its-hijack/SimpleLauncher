@@ -54,6 +54,9 @@ public class MainActivity extends Activity {
 
     // Car mode: big touch-first UI with page-arrow buttons over the scroll area.
     private boolean car;
+    /** Car grid: room kept clear on each side for the page-arrow column (6 + 7 + 60 + 7 + 6 dp, plus a little air). */
+    private static final int ARROW_LANE = 92;
+    private int gridFrameWidth;   // body width the car grid was last sized for
     private LinearLayout gridArrows;      // up / label / down, floated at the side
     private LinearLayout rowArrows;       // prev / label / next, under the row
     private TextView gridUp, gridDown, gridPage, rowPrev, rowNext, rowPage;
@@ -211,6 +214,10 @@ public class MainActivity extends Activity {
             setTopMargin(grid ? plexSection : appsSection, firstTop);
             setTopMargin(grid ? appsSection : plexSection, grid ? 14 : 18);
             appsGrid.setGravity(car ? Gravity.CENTER_HORIZONTAL : Gravity.LEFT);
+            // Car grid: keep a clear lane on both sides so the arrows never sit over a tile
+            // (both sides, so the tiles stay centred and the arrows can switch sides).
+            int lane = car && grid ? Ui.dp(this, ARROW_LANE) : 0;
+            appsGrid.setPadding(car && grid ? lane : Ui.dp(this, 6), Ui.dp(this, 8), lane, 0);
             appsScroll.setVisibility(grid ? View.GONE : View.VISIBLE);
             appsGrid.setVisibility(grid ? View.VISIBLE : View.GONE);
             if (!byPkg.isEmpty()) renderApps();   // otherwise the app list is still loading
@@ -318,6 +325,12 @@ public class MainActivity extends Activity {
     /** Shows the page arrows only when there's more than a screenful, and dims them at the ends. */
     private void updateCarArrows() {
         if (gridArrows == null) return;
+        // The first render can happen before the body has a width: re-size the car grid once it does.
+        if (car && grid && bodyFrame != null && bodyFrame.getWidth() > 0
+                && bodyFrame.getWidth() != gridFrameWidth && !byPkg.isEmpty()) {
+            renderApps();
+            return;
+        }
         if (!car) {
             gridArrows.setVisibility(View.GONE);
             rowArrows.setVisibility(View.GONE);
@@ -411,8 +424,13 @@ public class MainActivity extends Activity {
         int w;
         if (car && grid) {
             carAcross = carCols();
-            float widthDp = getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density;
-            float avail = widthDp - 84 - 12 - 84;   // root padding, grid padding, reserved side-arrow space
+            // Size from the real width of the body (falls back to the screen less the padding
+            // before the first layout), minus the arrow lane on each side.
+            float density = getResources().getDisplayMetrics().density;
+            int frame = bodyFrame != null ? bodyFrame.getWidth() : 0;
+            gridFrameWidth = frame;
+            float widthDp = frame > 0 ? frame / density : getResources().getDisplayMetrics().widthPixels / density - 84;
+            float avail = widthDp - 2 * ARROW_LANE;
             w = Math.max(80, (int) ((avail - (carAcross - 1) * Ui.GAP) / carAcross));
         } else if (car) {
             w = carRowWidth();
@@ -465,7 +483,10 @@ public class MainActivity extends Activity {
                     lp.setMargins(0, i == 0 ? 0 : Ui.dp(this, 12), 0, 0);
                     appsGrid.addView(line, lp);
                 }
-                line.addView(tiles.get(i), Ui.rowItemParams(this));
+                LinearLayout.LayoutParams ip = Ui.rowItemParams(this);
+                // No gap after the last tile in a car line, so the line is truly centred.
+                if (carAcross > 0 && (i % across == across - 1 || i == tiles.size() - 1)) ip.setMargins(0, 0, 0, 0);
+                line.addView(tiles.get(i), ip);
             }
         } else {
             for (View t : tiles) appsRow.addView(t, Ui.rowItemParams(this));

@@ -403,13 +403,21 @@ public class SetupActivity extends Screen {
             scroll.setClipToPadding(false);
             scroll.setVerticalScrollBarEnabled(false);
             GridLayout grid = new GridLayout(this);
-            grid.setColumnCount(5);
+            // Car mode: four big tiles across, sized to the screen, so they're easy to tap.
+            boolean car = Mode.car(this);
+            int across = car ? 4 : 5;
+            int tileW = Ui.TILE_W;
+            if (car) {
+                float widthDp = getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density;
+                tileW = Math.max(Ui.TILE_W, (int) ((widthDp - 84 - 12 - (across - 1) * Ui.GAP - Ui.GAP) / across));
+            }
+            grid.setColumnCount(across);
             grid.setClipChildren(false);
             grid.setClipToPadding(false);
             grid.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), 0, 0);
             tiles.clear();
             for (final Apps.Entry e : apps) {
-                Ui.Tile t = Ui.appTile(this, e);
+                Ui.Tile t = Ui.appTile(this, e, tileW);
                 Ui.addBadge(this, t);
                 t.root.setOnClickListener(v -> {
                     List<String> favs = Prefs.favourites(this);
@@ -418,7 +426,7 @@ public class SetupActivity extends Screen {
                     updateBadges();
                 });
                 GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
-                lp.width = Ui.dp(this, Ui.TILE_W);
+                lp.width = Ui.dp(this, tileW);
                 lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
                 lp.setMargins(0, 0, Ui.dp(this, Ui.GAP), Ui.dp(this, 12));
                 grid.addView(t.root, lp);
@@ -429,7 +437,7 @@ public class SetupActivity extends Screen {
             slp.setMargins(0, Ui.dp(this, 12), 0, 0);
             box.addView(scroll, slp);
             updateBadges();
-            if (grid.getChildCount() > 0) grid.getChildAt(0).requestFocus();
+            if (!car && grid.getChildCount() > 0) grid.getChildAt(0).requestFocus();
         }
         content.addView(box);
         addButton("Back", false, () -> show(previous(APPS), -1));
@@ -450,6 +458,10 @@ public class SetupActivity extends Screen {
     // ------------------------------------------------------------------ Make it yours
 
     private void look() {
+        if (Mode.car(this)) {
+            carLook();
+            return;
+        }
         LinearLayout box = column();
         box.addView(heading("Make it yours",
                 "Choose how your home screen looks. The preview changes as you go, and everything can be changed later in Settings."));
@@ -512,6 +524,96 @@ public class SetupActivity extends Screen {
         View back = lookReturnTag != null ? content.findViewWithTag(lookReturnTag) : null;
         lookReturnTag = null;
         (back != null ? back : layout).requestFocus();
+    }
+
+    /** Car mode's "Make it yours": big layout cards, a size slider, colour swatches and a clock switch. */
+    private void carLook() {
+        LinearLayout box = column();
+        box.addView(heading("Make it yours", "Big, tappable controls — change any of it later in Settings."));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.addView(CarUi.section(this, "LAYOUT", true));
+        left.addView(CarUi.layoutCards(this, null));
+        left.addView(CarUi.section(this, "TILE SIZE", false));
+        left.addView(CarUi.sizePanel(this, null));
+        row.addView(left, new LinearLayout.LayoutParams(Ui.dp(this, 420), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.addView(CarUi.section(this, "BACKGROUND", true));
+        LinearLayout bgs = new LinearLayout(this);
+        bgs.setOrientation(LinearLayout.HORIZONTAL);
+        int bg = Prefs.background(this);
+        for (int i = 0; i < 4; i++) {
+            final int colour = Ui.BG_COLORS[i];
+            View sw = CarUi.swatch(this, colour, false, bg == colour);
+            sw.setOnClickListener(v -> {
+                Prefs.setBackground(this, colour);
+                Ui.applyBackground(this, root);
+                redraw();
+            });
+            bgs.addView(sw, swatchParams(72, 50, i > 0 ? 12 : 0));
+        }
+        TextView more = CarUi.text(this, "More ›", 15, Color.WHITE);
+        more.setGravity(Gravity.CENTER);
+        more.setBackground(Ui.rounded(this, CarUi.PANEL, 11, 3, 0x1FFFFFFF));
+        more.setClickable(true);
+        more.setOnClickListener(v -> Screen.open(this, new Intent(this, BackgroundPickerActivity.class)));
+        bgs.addView(more, swatchParams(84, 50, 12));
+        right.addView(bgs);
+        right.addView(CarUi.text(this, colourName(Ui.BG_NAMES, Ui.BG_COLORS, bg) + " background", 13, CarUi.MUTED),
+                CarUi.gapAbove(this, 8));
+
+        right.addView(CarUi.section(this, "ACCENT", false));
+        LinearLayout accents = new LinearLayout(this);
+        accents.setOrientation(LinearLayout.HORIZONTAL);
+        int accent = Prefs.accent(this);
+        for (int i = 0; i < Ui.ACCENT_COLORS.length; i++) {
+            final int colour = Ui.ACCENT_COLORS[i];
+            View sw = CarUi.swatch(this, colour, true, accent == colour);
+            sw.setOnClickListener(v -> {
+                Prefs.setAccent(this, colour);
+                redraw();
+            });
+            accents.addView(sw, swatchParams(46, 46, i > 0 ? 14 : 0));
+        }
+        right.addView(accents);
+
+        right.addView(CarUi.section(this, "CLOCK", false));
+        ToggleView toggle = new ToggleView(this);
+        toggle.setOn(Prefs.clock24(this));
+        View clock = CarUi.row(this, "24-hour clock", null, toggle);
+        clock.setOnClickListener(v -> {
+            Prefs.setBool(this, Prefs.CLOCK_24, !Prefs.clock24(this));
+            redraw();
+        });
+        right.addView(clock);
+
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rp.setMargins(Ui.dp(this, 26), 0, 0, 0);
+        row.addView(right, rp);
+
+        // Scrolls if the head unit's screen is short.
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.addView(row);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        slp.setMargins(0, Ui.dp(this, 14), 0, 0);
+        box.addView(scroll, slp);
+        content.addView(box);
+
+        addButton("Back", false, () -> show(previous(LOOK), -1));
+        addButton("Continue", true, () -> show(next(LOOK), 1));
+    }
+
+    private LinearLayout.LayoutParams swatchParams(int w, int h, int leftGap) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, w), Ui.dp(this, h));
+        lp.setMargins(Ui.dp(this, leftGap), 0, 0, 0);
+        return lp;
     }
 
     private void updateLookPreview() {
@@ -964,17 +1066,20 @@ public class SetupActivity extends Screen {
     private View choiceRow(String title, String sub, Runnable onClick) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.VERTICAL);
+        boolean car = Mode.car(this);
         r.setBackground(Ui.rowBackground(this));
-        r.setPadding(Ui.dp(this, 16), Ui.dp(this, 9), Ui.dp(this, 16), Ui.dp(this, 9));
+        r.setMinimumHeight(Ui.dp(this, car ? 66 : 0));
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(Ui.dp(this, car ? 20 : 16), Ui.dp(this, car ? 12 : 9), Ui.dp(this, car ? 20 : 16), Ui.dp(this, car ? 12 : 9));
         r.setFocusable(true);
         r.setClickable(true);
         r.setOnClickListener(v -> onClick.run());
-        TextView t = text(title, 15, 0);
+        TextView t = text(title, car ? 19 : 15, 0);
         t.setTextColor(Ui.focusColors(0xFF0C0F15, Ui.TEXT));
         t.setDuplicateParentStateEnabled(true);
         r.addView(t);
         if (sub != null) {
-            TextView s = text(sub, 12, 0);
+            TextView s = text(sub, car ? 14 : 12, 0);
             s.setTextColor(Ui.focusColors(0xFF4A5160, Ui.TEXT_DIM));
             s.setDuplicateParentStateEnabled(true);
             r.addView(s);
@@ -1086,27 +1191,28 @@ public class SetupActivity extends Screen {
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo);
         logo.setAdjustViewBounds(true);
-        bar.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 24)));
-        TextView name = text("SimpleLauncher setup", 14, Ui.TEXT);
-        name.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+        boolean car = Mode.car(this);
+        bar.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, car ? 34 : 24)));
+        TextView name = text("SimpleLauncher setup", car ? 17 : 14, Ui.TEXT);
+        name.setPadding(Ui.dp(this, car ? 12 : 10), 0, Ui.dp(this, 10), 0);
         bar.addView(name);
-        TextView chip = text(Mode.name(this), 11, Ui.TEXT_DIM);
-        chip.setBackground(Ui.rounded(this, 0x14FFFFFF, 10, 0, 0));
-        chip.setPadding(Ui.dp(this, 8), Ui.dp(this, 3), Ui.dp(this, 8), Ui.dp(this, 3));
+        TextView chip = text(Mode.name(this), car ? 14 : 11, car ? Color.WHITE : Ui.TEXT_DIM);
+        chip.setBackground(Ui.rounded(this, car ? Ui.accent(this) & 0x55FFFFFF : 0x14FFFFFF, 12, 0, 0));
+        chip.setPadding(Ui.dp(this, car ? 12 : 8), Ui.dp(this, car ? 5 : 3), Ui.dp(this, car ? 12 : 8), Ui.dp(this, car ? 5 : 3));
         bar.addView(chip);
 
         View spacer = new View(this);
         bar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
         int total = totalSteps();
         int n = stepNumber(s);
-        TextView count = text("Step " + n + " of " + total, 12, Ui.TEXT_DIM);
+        TextView count = text("Step " + n + " of " + total, car ? 14 : 12, Ui.TEXT_DIM);
         count.setPadding(0, 0, Ui.dp(this, 10), 0);
         bar.addView(count);
         for (int i = 0; i < total; i++) {
             View seg = new View(this);
             seg.setBackground(Ui.rounded(this, i < n ? Ui.accent(this) : 0xFF2A3040, 2, 0, 0));
             boolean currentSeg = i == n - 1;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, currentSeg ? 40 : 26), Ui.dp(this, 3));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, currentSeg ? 40 : 26), Ui.dp(this, car ? 4 : 3));
             lp.setMargins(Ui.dp(this, 4), 0, 0, 0);
             bar.addView(seg, lp);
             if (currentSeg && !redrawing) {
@@ -1131,8 +1237,9 @@ public class SetupActivity extends Screen {
     private View heading(String title, String sub) {
         LinearLayout h = new LinearLayout(this);
         h.setOrientation(LinearLayout.VERTICAL);
-        h.addView(text(title, 26, Color.WHITE));
-        TextView s = text(sub, 14, Ui.TEXT_DIM);
+        boolean car = Mode.car(this);
+        h.addView(text(title, car ? 30 : 26, Color.WHITE));
+        TextView s = text(sub, car ? 16 : 14, Ui.TEXT_DIM);
         s.setPadding(0, Ui.dp(this, 6), Ui.dp(this, 120), 0);
         s.setLineSpacing(0, 1.25f);
         h.addView(s);
