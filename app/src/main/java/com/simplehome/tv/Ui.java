@@ -276,7 +276,7 @@ final class Ui {
         label.setText(text);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, Mode.car(c) ? 15 : 12);   // easier to read at arm's length in a car
         label.setTextColor(focusColors(Color.WHITE, TEXT_DIM));
         label.setDuplicateParentStateEnabled(true);
         label.setPadding(dp(c, 2), dp(c, 8), dp(c, 2), 0);

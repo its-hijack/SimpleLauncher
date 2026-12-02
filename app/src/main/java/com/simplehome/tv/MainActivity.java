@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     /** Car grid: room kept clear on each side for the page-arrow column (6 + 7 + 60 + 7 + 6 dp, plus a little air). */
     private static final int ARROW_LANE = 92;
     private int gridFrameWidth;   // body width the car grid was last sized for
+    private boolean gridResizePending;
     private LinearLayout gridArrows;      // up / label / down, floated at the side
     private LinearLayout rowArrows;       // prev / label / next, under the row
     private TextView gridUp, gridDown, gridPage, rowPrev, rowNext, rowPage;
@@ -197,7 +198,6 @@ public class MainActivity extends Activity {
         boolean cw = Watching.shown(this);
         plexSection.setVisibility(cw ? View.VISIBLE : View.GONE);
         watchLabel.setText(Watching.title(this));
-        ((TextView) findViewById(R.id.btn_amazon)).setText(Mode.homeButtonLabel(this));
 
         // Layout: Grid puts Continue Watching first and the apps in a grid underneath.
         grid = Prefs.gridLayout(this);
@@ -229,23 +229,112 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ Car mode chrome
 
-    /** Bigger clock, logo and buttons in Car mode; normal sizes otherwise. */
+    /**
+     * Car mode's top bar, as in the mock-up: bigger logo, clock and date; "Apps" and "Settings"
+     * as big rounded buttons, then a square home button with a house icon. Everything goes
+     * back to the TV layout when Car mode is off.
+     */
     private void applyCarChrome() {
-        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 56 : 40);
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 60 : 40);
         ampm.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 24 : 18);
-        date.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 16 : 14);
+        date.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 18 : 14);
         ViewGroup.LayoutParams lp = logo.getLayoutParams();
-        lp.height = Ui.dp(this, car ? 68 : 52);
+        lp.height = Ui.dp(this, car ? 72 : 52);
         logo.setLayoutParams(lp);
-        for (int id : new int[]{R.id.btn_amazon, R.id.btn_apps, R.id.btn_settings}) {
-            TextView b = findViewById(id);
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 18 : 14);
-            b.setMinHeight(Ui.dp(this, car ? 56 : 36));
-            int px = Ui.dp(this, car ? 24 : 18), py = Ui.dp(this, car ? 14 : 8);
-            b.setPadding(px, py, px, py);
+
+        TextView home = findViewById(R.id.btn_amazon);
+        TextView apps = findViewById(R.id.btn_apps);
+        TextView settings = findViewById(R.id.btn_settings);
+        LinearLayout header = (LinearLayout) home.getParent();
+
+        // Order: TV = Home, App Selection, Settings. Car = Apps, Settings, then the square Home.
+        // Only move them when the order is wrong, so a focused button on TV keeps its focus.
+        int last = header.getChildCount() - 1;
+        boolean ordered = car ? header.indexOfChild(home) == last : header.indexOfChild(settings) == last;
+        if (!ordered) reorderButtons(header, home, apps, settings);
+
+        apps.setText(car ? "Apps" : "App Selection");
+        String homeLabel = Mode.homeButtonLabel(this);
+        home.setContentDescription(homeLabel);
+        int i = 0;
+        for (TextView b : new TextView[]{apps, settings, home}) {
+            LinearLayout.LayoutParams blp = (LinearLayout.LayoutParams) b.getLayoutParams();
+            if (car) {
+                b.setBackground(carButtonBackground());
+                b.setTextColor(0xFFE6E9EF);
+                b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+                b.setMinHeight(Ui.dp(this, 64));
+                b.setMinimumHeight(Ui.dp(this, 64));
+                b.setPadding(Ui.dp(this, 26), 0, Ui.dp(this, 26), 0);
+                blp.height = Ui.dp(this, 64);
+                blp.leftMargin = i == 0 ? 0 : Ui.dp(this, 12);
+            } else {
+                b.setBackgroundResource(R.drawable.pill_bg);
+                b.setTextColor(getResources().getColorStateList(R.color.pill_text, getTheme()));
+                b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+                b.setMinHeight(Ui.dp(this, 36));
+                b.setMinimumHeight(Ui.dp(this, 36));
+                b.setPadding(Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18), Ui.dp(this, 8));
+                blp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                blp.leftMargin = b == home ? 0 : Ui.dp(this, 10);
+            }
+            b.setLayoutParams(blp);
+            i++;
         }
-        ((TextView) findViewById(R.id.btn_apps)).setText(car ? "Apps" : "App Selection");
+
+        // The home button: just the house icon in Car mode, a labelled pill on TV.
+        LinearLayout.LayoutParams hlp = (LinearLayout.LayoutParams) home.getLayoutParams();
+        if (car) {
+            android.graphics.drawable.Drawable icon = getDrawable(R.drawable.ic_home);
+            home.setText("");
+            home.setCompoundDrawablesWithIntrinsicBounds(icon, null, null, null);
+            int side = (Ui.dp(this, 64) - Ui.dp(this, 28)) / 2;
+            home.setPadding(side, 0, side, 0);
+            hlp.width = Ui.dp(this, 64);
+        } else {
+            home.setText(homeLabel);
+            home.setCompoundDrawablesWithIntrinsicBounds(null, null, null, null);
+            hlp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+        }
+        home.setLayoutParams(hlp);
+
+        // A clear gap under the top bar in Car mode, and no small "YOUR APPS" heading.
+        View bar = (View) header;
+        LinearLayout.LayoutParams barLp = (LinearLayout.LayoutParams) bar.getLayoutParams();
+        barLp.bottomMargin = Ui.dp(this, car ? 20 : 0);
+        bar.setLayoutParams(barLp);
+        View appsHeading = ((ViewGroup) appsSection).getChildAt(0);
+        if (appsHeading instanceof TextView) appsHeading.setVisibility(car ? View.GONE : View.VISIBLE);
+
+        // Car mode scrolls by touch: keep the scrolling tiles inside their area so they never
+        // slide over the clock and buttons. (TV keeps it unclipped so the focus glow can spill.)
+        bodyScroll.setClipChildren(car);
+        bodyScroll.setClipToPadding(car);
+        bodyFrame.setClipChildren(car);
         ensureCarArrows();
+    }
+
+    private void reorderButtons(LinearLayout header, View home, View apps, View settings) {
+        header.removeView(home);
+        header.removeView(apps);
+        header.removeView(settings);
+        if (car) {
+            header.addView(apps);
+            header.addView(settings);
+            header.addView(home);
+        } else {
+            header.addView(home);
+            header.addView(apps);
+            header.addView(settings);
+        }
+    }
+
+    private android.graphics.drawable.StateListDrawable carButtonBackground() {
+        android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
+        s.addState(new int[]{android.R.attr.state_pressed}, Ui.rounded(this, 0x38FFFFFF, 16, 0, 0));
+        s.addState(new int[]{android.R.attr.state_focused}, Ui.rounded(this, 0x38FFFFFF, 16, 2, Color.WHITE));
+        s.addState(new int[]{}, Ui.rounded(this, 0x1FFFFFFF, 16, 0, 0));
+        return s;
     }
 
     private void ensureCarArrows() {
@@ -274,8 +363,12 @@ public class MainActivity extends Activity {
         rowArrows.addView(rowPage);
         rowArrows.addView(rowNext);
         rowArrows.setVisibility(View.GONE);
-        bodyFrame.addView(rowArrows, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // Sits right under the classic row (not floating), so it moves with the row's size.
+        LinearLayout.LayoutParams ralp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ralp.gravity = Gravity.CENTER_HORIZONTAL;
+        ralp.topMargin = Ui.dp(this, 8);
+        ((LinearLayout) appsSection).addView(rowArrows, ralp);
     }
 
     private TextView arrowButton(String glyph, final Runnable onTap) {
@@ -316,19 +409,20 @@ public class MainActivity extends Activity {
         int m = Ui.dp(this, 6);
         g.setMargins(m, m, m, m);
         gridArrows.setLayoutParams(g);
-        FrameLayout.LayoutParams r = (FrameLayout.LayoutParams) rowArrows.getLayoutParams();
-        r.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        r.setMargins(0, 0, 0, Ui.dp(this, 10));
-        rowArrows.setLayoutParams(r);
     }
 
     /** Shows the page arrows only when there's more than a screenful, and dims them at the ends. */
     private void updateCarArrows() {
         if (gridArrows == null) return;
         // The first render can happen before the body has a width: re-size the car grid once it does.
+        // Posted (not run inside the layout pass) and only once until it has run.
         if (car && grid && bodyFrame != null && bodyFrame.getWidth() > 0
-                && bodyFrame.getWidth() != gridFrameWidth && !byPkg.isEmpty()) {
-            renderApps();
+                && bodyFrame.getWidth() != gridFrameWidth && !byPkg.isEmpty() && !gridResizePending) {
+            gridResizePending = true;
+            root.post(() -> {
+                gridResizePending = false;
+                if (car && grid) renderApps();
+            });
             return;
         }
         if (!car) {

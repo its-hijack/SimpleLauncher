@@ -57,6 +57,7 @@ public class SetupActivity extends Screen {
     // Pick your apps
     private List<Apps.Entry> apps;
     private final Map<String, Ui.Tile> tiles = new LinkedHashMap<>();
+    private TextView chosenCount;   // car "Your apps": "N chosen"; null on other pages
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -178,6 +179,7 @@ public class SetupActivity extends Screen {
 
         topBox.removeAllViews();
         if (s != WELCOME) topBox.addView(topBar(s));
+        chosenCount = null;
 
         final View old = content;
         content = new FrameLayout(this);
@@ -391,6 +393,10 @@ public class SetupActivity extends Screen {
     // ------------------------------------------------------------------ Pick your apps
 
     private void pickApps() {
+        if (Mode.car(this)) {
+            carPickApps();
+            return;
+        }
         LinearLayout box = column();
         box.addView(heading("Pick your apps",
                 "Select the apps you want across the middle of your home screen. The numbers show their order. You can change this any time in App Selection."));
@@ -403,21 +409,13 @@ public class SetupActivity extends Screen {
             scroll.setClipToPadding(false);
             scroll.setVerticalScrollBarEnabled(false);
             GridLayout grid = new GridLayout(this);
-            // Car mode: four big tiles across, sized to the screen, so they're easy to tap.
-            boolean car = Mode.car(this);
-            int across = car ? 4 : 5;
-            int tileW = Ui.TILE_W;
-            if (car) {
-                float widthDp = getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density;
-                tileW = Math.max(Ui.TILE_W, (int) ((widthDp - 84 - 12 - (across - 1) * Ui.GAP - Ui.GAP) / across));
-            }
-            grid.setColumnCount(across);
+            grid.setColumnCount(5);
             grid.setClipChildren(false);
             grid.setClipToPadding(false);
             grid.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), 0, 0);
             tiles.clear();
             for (final Apps.Entry e : apps) {
-                Ui.Tile t = Ui.appTile(this, e, tileW);
+                Ui.Tile t = Ui.appTile(this, e);
                 Ui.addBadge(this, t);
                 t.root.setOnClickListener(v -> {
                     List<String> favs = Prefs.favourites(this);
@@ -426,7 +424,7 @@ public class SetupActivity extends Screen {
                     updateBadges();
                 });
                 GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
-                lp.width = Ui.dp(this, tileW);
+                lp.width = Ui.dp(this, Ui.TILE_W);
                 lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
                 lp.setMargins(0, 0, Ui.dp(this, Ui.GAP), Ui.dp(this, 12));
                 grid.addView(t.root, lp);
@@ -437,7 +435,7 @@ public class SetupActivity extends Screen {
             slp.setMargins(0, Ui.dp(this, 12), 0, 0);
             box.addView(scroll, slp);
             updateBadges();
-            if (!car && grid.getChildCount() > 0) grid.getChildAt(0).requestFocus();
+            if (grid.getChildCount() > 0) grid.getChildAt(0).requestFocus();
         }
         content.addView(box);
         addButton("Back", false, () -> show(previous(APPS), -1));
@@ -448,11 +446,140 @@ public class SetupActivity extends Screen {
     private void updateBadges() {
         List<String> order = new ArrayList<>();
         for (String pkg : Prefs.favourites(this)) if (tiles.containsKey(pkg)) order.add(pkg);
+        boolean car = Mode.car(this);
         for (Map.Entry<String, Ui.Tile> entry : tiles.entrySet()) {
             int index = order.indexOf(entry.getKey());
-            entry.getValue().badge.setVisibility(index >= 0 ? View.VISIBLE : View.GONE);
-            entry.getValue().badge.setText(String.valueOf(index + 1));
+            Ui.Tile t = entry.getValue();
+            t.badge.setVisibility(index >= 0 ? View.VISIBLE : View.GONE);
+            t.badge.setText(String.valueOf(index + 1));
+            if (car) {
+                // Car: chosen tiles get a white ring and full brightness; the rest are dimmed.
+                boolean on = index >= 0;
+                t.card.setBackground(Ui.rounded(this, Ui.CARD, 12, 3, on ? Color.WHITE : Color.TRANSPARENT));
+                t.root.setAlpha(on ? 1f : 0.6f);
+            }
         }
+        if (chosenCount != null) chosenCount.setText(order.size() + " chosen");
+    }
+
+    /**
+     * Car mode's "Your apps": four big tiles across, tap to add or remove (the number shows the
+     * order), "N chosen" at the top right and up/down page arrows beside the tiles.
+     */
+    private void carPickApps() {
+        LinearLayout box = column();
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.BOTTOM);
+        head.addView(heading("Your apps", "Tap the apps you want on your home screen. Tap again to remove."),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        chosenCount = text("", 16, 0xFF8A93A6);
+        head.addView(chosenCount);
+        box.addView(head);
+
+        if (apps == null) {
+            box.addView(text("Finding your apps…", 17, Ui.TEXT_DIM), CarUi.gapAbove(this, 20));
+            content.addView(box);
+            addButton("Back", false, () -> show(previous(APPS), -1));
+            addButton("Continue", true, () -> show(next(APPS), 1));
+            return;
+        }
+
+        LinearLayout area = new LinearLayout(this);
+        area.setOrientation(LinearLayout.HORIZONTAL);
+        area.setGravity(Gravity.CENTER_VERTICAL);
+
+        // The tiles: scroll inside their own box (clipped, so they never slide over the heading).
+        final ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.setClipChildren(true);
+        scroll.setClipToPadding(true);
+        LinearLayout lines = new LinearLayout(this);
+        lines.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(lines);
+
+        final int across = 4, gap = 14, arrows = 56 + 18;
+        float widthDp = getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density;
+        int tileW = Math.max(120, (int) ((widthDp - 84 - arrows - (across - 1) * gap) / across));
+        tiles.clear();
+        LinearLayout line = null;
+        for (int i = 0; i < apps.size(); i++) {
+            final Apps.Entry e = apps.get(i);
+            if (i % across == 0) {
+                line = new LinearLayout(this);
+                line.setOrientation(LinearLayout.HORIZONTAL);
+                lines.addView(line, CarUi.gapAbove(this, i == 0 ? 0 : 14));
+            }
+            Ui.Tile t = Ui.appTile(this, e, tileW);
+            Ui.addBadge(this, t);
+            t.root.setOnClickListener(v -> {
+                List<String> favs = Prefs.favourites(this);
+                if (favs.contains(e.pkg)) favs.remove(e.pkg); else favs.add(e.pkg);
+                Prefs.setFavourites(this, favs);
+                updateBadges();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, tileW), ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(i % across == 0 ? 0 : Ui.dp(this, gap), 0, 0, 0);
+            line.addView(t.root, lp);
+            tiles.put(e.pkg, t);
+        }
+        area.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+
+        // Page arrows, shown only when the tiles don't all fit.
+        final LinearLayout arrowCol = new LinearLayout(this);
+        arrowCol.setOrientation(LinearLayout.VERTICAL);
+        arrowCol.setGravity(Gravity.CENTER_HORIZONTAL);
+        final TextView up = pageArrow("\u25B2");
+        final TextView page = text("", 14, 0xFF8A93A6);
+        page.setTypeface(Typeface.DEFAULT_BOLD);
+        page.setGravity(Gravity.CENTER);
+        page.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
+        final TextView down = pageArrow("\u25BC");
+        arrowCol.addView(up);
+        arrowCol.addView(page);
+        arrowCol.addView(down);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        alp.setMargins(Ui.dp(this, 18), 0, 0, 0);
+        area.addView(arrowCol, alp);
+        final Runnable refresh = () -> {
+            int vp = scroll.getHeight(), all = lines.getHeight();
+            boolean more = vp > 0 && all > vp + Ui.dp(this, 2);
+            arrowCol.setVisibility(more ? View.VISIBLE : View.INVISIBLE);
+            if (!more) return;
+            int sy = scroll.getScrollY(), max = all - vp;
+            up.setAlpha(sy > 2 ? 1f : 0.3f);
+            down.setAlpha(sy < max - 2 ? 1f : 0.3f);
+            int pages = (int) Math.ceil(all / (float) vp);
+            page.setText(Math.min(pages, Math.round(sy / (float) vp) + 1) + "/" + pages);
+        };
+        up.setOnClickListener(v -> scroll.smoothScrollBy(0, -(int) (scroll.getHeight() * 0.9f)));
+        down.setOnClickListener(v -> scroll.smoothScrollBy(0, (int) (scroll.getHeight() * 0.9f)));
+        // Listeners on the views themselves (not the window), so they go away with this page.
+        scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> refresh.run());
+        lines.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> scroll.post(refresh));
+        scroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> scroll.post(refresh));
+
+        LinearLayout.LayoutParams arealp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        arealp.setMargins(0, Ui.dp(this, 16), 0, 0);
+        box.addView(area, arealp);
+        content.addView(box);
+        updateBadges();
+
+        addButton("Back", false, () -> show(previous(APPS), -1));
+        addButton("Continue", true, () -> show(next(APPS), 1));
+    }
+
+    private TextView pageArrow(String glyph) {
+        TextView t = text(glyph, 18, Color.WHITE);
+        t.setGravity(Gravity.CENTER);
+        int d = Ui.dp(this, 56);
+        t.setWidth(d);
+        t.setHeight(d);
+        t.setBackground(Ui.rounded(this, 0x24FFFFFF, 28, 0, 0));
+        t.setClickable(true);
+        return t;
     }
 
     // ------------------------------------------------------------------ Make it yours
