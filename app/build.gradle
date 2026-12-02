@@ -12,7 +12,7 @@ plugins {
 // ---------------------------------------------------------------------------------------
 def releaseVersion = 'V1'
 def buildDate = '021226'
-def buildVersion = '3.6'
+def buildVersion = '3.7'
 
 android {
     namespace 'com.simplehome.tv'
