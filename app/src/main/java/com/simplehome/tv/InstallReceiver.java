@@ -20,7 +20,7 @@ public class InstallReceiver extends BroadcastReceiver {
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 if (Apps.tryStart(context, confirm)) return;
             }
-            report(context, false, "Your TV didn't show its install screen.");
+            report(context, false, "Your device didn't show its install screen.");
             return;
         }
         if (status == PackageInstaller.STATUS_SUCCESS) return;   // SimpleLauncher is restarted on the new build

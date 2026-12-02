@@ -17,6 +17,12 @@ public abstract class Screen extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        Ui.applyStatusBar(this);   // follow Settings › Customisation › status bar on every screen
+    }
+
+    @Override
     public void finish() {
         super.finish();
         overridePendingTransition(R.anim.screen_pop, R.anim.screen_out);

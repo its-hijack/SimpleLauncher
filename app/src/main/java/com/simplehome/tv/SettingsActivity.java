@@ -65,6 +65,15 @@ public class SettingsActivity extends Screen {
     }
 
     @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        Pictures.handle(this, requestCode, resultCode, data, () -> {
+            Ui.applyBackground(this, root);
+            render();
+        });
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         buildCategories();   // Plex may have been installed or removed, or the mode changed
@@ -77,7 +86,7 @@ public class SettingsActivity extends Screen {
     private List<String> wantedCategories() {
         List<String> list = new ArrayList<>();
         list.add("Home screen");
-        list.add("Appearance");
+        list.add("Customisation");
         if (Watching.available(this)) list.add("External Services");
         list.add("Danger Zone");
         list.add("Information");
@@ -226,12 +235,16 @@ public class SettingsActivity extends Screen {
             returnFocusTo = null;
         }
 
+        // Redrawing the same page (a switch was flipped): keep the scroll position, so a tap
+        // near the bottom doesn't jump back to the top.
+        final android.widget.ScrollView pageScroll = findViewById(R.id.scroll);
+        final int keepY = current.equals(lastCategory) && pageScroll != null ? pageScroll.getScrollY() : 0;
         rendering = true;
         try {
             list.removeAllViews();
             switch (current) {
                 case "Home screen": homeScreen(); break;
-                case "Appearance": appearance(); break;
+                case "Customisation": customisation(); break;
                 case "External Services": externalServices(); break;
                 case "Danger Zone": dangerZone(); break;
                 default: information(); break;
@@ -245,6 +258,7 @@ public class SettingsActivity extends Screen {
                         .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
             }
             lastCategory = current;
+            if (keepY > 0) pageScroll.post(() -> pageScroll.scrollTo(0, keepY));
             if (focusTag != null) {
                 View target = list.findViewWithTag(focusTag);
                 if (target != null) target.requestFocus();
@@ -327,9 +341,11 @@ public class SettingsActivity extends Screen {
     /** Car mode's Home screen page: big layout cards, a fat size slider and finger-sized rows. */
     private void carHomeScreen() {
         list.addView(CarUi.section(this, "LAYOUT", true));
-        list.addView(CarUi.layoutCards(this, null));
+        final LinearLayout cards = CarUi.layoutCards(this, null);
+        list.addView(cards);
         list.addView(CarUi.section(this, "TILE SIZE", false));
-        list.addView(CarUi.sizePanel(this, null));
+        list.addView(CarUi.sizePanel(this, () -> CarUi.refreshCards(cards)));
+        CarUi.refreshCards(cards);
         list.addView(CarUi.section(this, "HOME SCREEN ROWS", false));
         toggleRow("apps", "Your apps", null, Prefs.showApps(this), on -> Prefs.setBool(this, Prefs.SHOW_APPS, on));
         ToggleView off = new ToggleView(this);
@@ -463,10 +479,30 @@ public class SettingsActivity extends Screen {
         return p ? "Plex" : "Jellyfin";
     }
 
-    private void appearance() {
-        section("COLOURS", true);
-        valueRow("background", "Background colour", "Behind every SimpleLauncher screen", backgroundName(), this::pickBackground);
-        accentRow();
+    /** Settings › Customisation (was Appearance): colours, pictures, the top bar, clock and date. */
+    private void customisation() {
+        section("BACKGROUND", true);
+        list.addView(panel(Swatches.background(this, car, () -> Ui.applyBackground(this, root))));
+        if (!car) {
+            valueRow("background", "See the colours full screen", "Each colour on a little home screen", Prefs.backgroundImage(this) != null ? "Picture in use \u203A" : backgroundName() + " \u203A", this::pickBackground);
+        }
+
+        section("ACCENT COLOUR", false);
+        list.addView(panel(Swatches.accent(this, car, null)));
+
+        section("TOP OF THE HOME SCREEN", false);
+        toggleRow("show_home", "Show the " + Mode.homeButtonLabel(this) + " button", car ? "The house button at the top right" : null,
+                Prefs.showHomeButton(this), on -> Prefs.setBool(this, Prefs.SHOW_HOME_BUTTON, on));
+        toggleRow("show_logo", "Show the SimpleLauncher logo", "Next to the clock", Prefs.showLogo(this),
+                on -> Prefs.setBool(this, Prefs.SHOW_LOGO, on));
+        if (car) {
+            toggleRow("recents_button", "Show the Recent apps button", "Top right, next to the home button", Prefs.recentsButton(this),
+                    on -> Prefs.setBool(this, Prefs.RECENTS_BUTTON, on));
+        }
+        toggleRow("status_bar", "Show Android\u2019s status bar", "Time, Wi-Fi and battery along the top edge", Prefs.statusBar(this), on -> {
+            Prefs.setBool(this, Prefs.STATUS_BAR, on);
+            Ui.applyStatusBar(this);
+        });
 
         section("CLOCK", false);
         toggleRow("clock24", "24-hour clock", null, Prefs.clock24(this), on -> Prefs.setBool(this, Prefs.CLOCK_24, on));
@@ -493,6 +529,14 @@ public class SettingsActivity extends Screen {
                     "Which side the grid's up/down arrows sit", Prefs.arrowsLeft(this),
                     on -> Prefs.setBool(this, Prefs.ARROWS_LEFT, on));
         }
+    }
+
+    /** A block (the swatches) indented like the rows around it. */
+    private View panel(View inner) {
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(Ui.dp(this, 4), Ui.dp(this, car ? 6 : 4), 0, Ui.dp(this, 6));
+        box.addView(inner);
+        return box;
     }
 
     /** HomeCatch: the Fire TV Home-button catcher. */
@@ -864,8 +908,21 @@ public class SettingsActivity extends Screen {
                 () -> Apps.openAppInfo(this, getPackageName()));
         valueRow("setup_again", "Run setup again", "Go through first-time setup with your current choices", "Start",
                 () -> Screen.open(this, new Intent(this, SetupActivity.class)));
+        valueRow("whats_new", "Show what\u2019s new", "See the notes for the build you\u2019re on (" + WhatsNewActivity.versionLabel() + ") again", "Open",
+                () -> WhatsNewActivity.open(this));
+
+        section("SAVED PICTURES", false);
+        String spare = Wallpapers.spareSummary(this);
+        valueRow("clear_wallpapers", "Clear saved wallpapers",
+                spare != null ? spare + ". The one you're using now is kept." : "Nothing to clear" + (Prefs.backgroundImage(this) != null ? " (the picture in use is kept)" : ""),
+                spare != null ? "Clear" : "", spare == null ? null : () -> {
+                    int n = Wallpapers.clearSpare(this);
+                    Apps.toast(this, n == 1 ? "Cleared 1 picture" : "Cleared " + n + " pictures");
+                    returnFocusTo = "clear_wallpapers";
+                    render();
+                });
         section("RESET", false);
-        valueRow("reset", "Reset SimpleLauncher", "Clears your apps, colours, Plex sign-in and every setting, then starts setup", "Reset",
+        valueRow("reset", "Reset SimpleLauncher", "Clears your apps, colours, saved pictures, sign-ins and every setting, then starts setup", "Reset",
                 this::confirmReset);
     }
 
@@ -876,6 +933,7 @@ public class SettingsActivity extends Screen {
                         + "then starts first-time setup. Your other apps aren't affected.")
                 .setPositiveButton("Reset", (d, w) -> {
                     Prefs.get(this).edit().clear().commit();
+                    Wallpapers.clearAll(this);
                     Plex.clearCache();
                     Intent setup = new Intent(this, SetupActivity.class);
                     setup.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);

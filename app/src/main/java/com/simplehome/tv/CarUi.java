@@ -85,50 +85,94 @@ final class CarUi {
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
-        int p = Ui.dp(c, 14);
+        int p = Ui.dp(c, 12);
         card.setPadding(p, p, p, p);
         card.setClickable(true);
         card.setFocusable(true);
         card.setTag(grid ? "car_layout_grid" : "car_layout_row");
 
-        FrameLayout pic = new FrameLayout(c);
-        pic.setBackground(Ui.rounded(c, 0xFF0A0C11, 8, 0, 0));
-        int w = 150, h = 84;
-        if (grid) {
-            int[][] cells = {{26, 18}, {84, 18}, {26, 46}, {84, 46}};
-            for (int i = 0; i < cells.length; i++) pic.addView(block(c, i == 0), blockParams(c, cells[i][0], cells[i][1], 40, 22));
-        } else {
-            for (int i = 0; i < 4; i++) pic.addView(block(c, i == 0), blockParams(c, 10 + i * 34, 34, 28, 16));
-        }
-        card.addView(pic, new LinearLayout.LayoutParams(Ui.dp(c, w), Ui.dp(c, h)));
+        // A little home screen that follows the size slider.
+        MiniLayout pic = new MiniLayout(c, grid);
+        card.addView(pic, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 86)));
 
         TextView name = new TextView(c);
-        name.setText(grid ? "Grid" : "Classic row");
-        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         name.setGravity(Gravity.CENTER);
-        name.setPadding(0, Ui.dp(c, 10), 0, 0);
+        name.setPadding(0, Ui.dp(c, 8), 0, 0);
         card.addView(name);
         return card;
     }
 
-    private static View block(Context c, boolean lit) {
-        View v = new View(c);
-        v.setBackground(Ui.rounded(c, lit ? 0xFFE6E9EF : 0xFF2A3040, 3, 0, 0));
-        return v;
+    /** Redraws the layout cards' pictures (after the size slider moves). */
+    static void refreshCards(LinearLayout cards) {
+        for (int i = 0; i < cards.getChildCount(); i++) {
+            View card = cards.getChildAt(i);
+            if (!(card instanceof LinearLayout)) continue;
+            LinearLayout l = (LinearLayout) card;
+            l.getChildAt(0).invalidate();
+            boolean grid = "car_layout_grid".equals(l.getTag());
+            ((TextView) l.getChildAt(1)).setText(grid ? "Grid \u00B7 " + (5 - carSize(card.getContext())) + " across" : "Classic row");
+        }
     }
 
-    private static FrameLayout.LayoutParams blockParams(Context c, int x, int y, int w, int h) {
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(c, w), Ui.dp(c, h));
-        lp.leftMargin = Ui.dp(c, x);
-        lp.topMargin = Ui.dp(c, y);
-        return lp;
+    /** The picture on a layout card: a grid N across, or a row of tiles at the chosen size. */
+    static final class MiniLayout extends View {
+        private final boolean grid;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+
+        MiniLayout(Context c, boolean grid) {
+            super(c);
+            this.grid = grid;
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float w = getWidth(), h = getHeight(), d = Ui.dp(getContext(), 1);
+            paint.setColor(0xFF0A0C11);
+            r.set(0, 0, w, h);
+            canvas.drawRoundRect(r, 8 * d, 8 * d, paint);
+            canvas.save();
+            canvas.clipRect(r);
+            int size = carSize(getContext());
+            float gap = 5 * d;
+            if (grid) {
+                int cols = 5 - size;
+                float inner = w - 20 * d;
+                float cw = (inner - (cols - 1) * gap) / cols, ch = cw * 0.56f;
+                float total = 2 * ch + gap;
+                if (total > h - 12 * d) {   // keep two rows inside the card
+                    ch = (h - 12 * d - gap) / 2f;
+                    cw = ch / 0.56f;
+                }
+                float x0 = (w - (cols * cw + (cols - 1) * gap)) / 2f, y0 = (h - (2 * ch + gap)) / 2f;
+                for (int row = 0; row < 2; row++) {
+                    for (int col = 0; col < cols; col++) {
+                        tile(canvas, x0 + col * (cw + gap), y0 + row * (ch + gap), cw, ch, row == 0 && col == 0, d);
+                    }
+                }
+            } else {
+                float cw = w * new float[]{0.16f, 0.2f, 0.25f, 0.33f}[size], ch = cw * 0.56f;
+                float y0 = (h - ch) / 2f;
+                for (float x = 10 * d; x < w; x += cw + gap) tile(canvas, x, y0, cw, ch, x < 11 * d, d);
+            }
+            canvas.restore();
+        }
+
+        private void tile(Canvas canvas, float x, float y, float w, float h, boolean lit, float d) {
+            paint.setColor(lit ? 0xFFE6E9EF : 0xFF2A3040);
+            r.set(x, y, x + w, y + h);
+            canvas.drawRoundRect(r, 3 * d, 3 * d, paint);
+        }
     }
 
     private static void paintCard(Context c, View card, boolean chosen) {
         card.setBackground(Ui.rounded(c, PANEL, 14, 3, chosen ? Color.WHITE : 0xFF232836));
         TextView name = (TextView) ((LinearLayout) card).getChildAt(1);
         name.setTextColor(chosen ? Color.WHITE : 0xFFA3ABBA);
+        boolean grid = "car_layout_grid".equals(card.getTag());
+        name.setText(grid ? "Grid \u00B7 " + (5 - carSize(c)) + " across" : "Classic row");
     }
 
     // ------------------------------------------------------------------ tile size slider

@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Software update: installs a newer SimpleLauncher from GitHub when you ask it to -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Background pictures: SimpleLauncher's own picture browser reads the device and USB sticks
+         (asked for the first time it's opened; the picture is then copied into SimpleLauncher) -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <!-- Lets the Settings screen switch HomeCatch on (granted over ADB by the setup script) -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
@@ -70,6 +73,26 @@
             android:name=".UpdateActivity"
             android:exported="false"
             android:launchMode="singleTop"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".ColorPickerActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".PictureBrowserActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".WhatsNewActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".RecentAppsActivity"
+            android:exported="false"
             android:screenOrientation="landscape" />
 
         <activity

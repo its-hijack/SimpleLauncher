@@ -100,7 +100,16 @@ public class SetupActivity extends Screen {
     }
 
     @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        Pictures.handle(this, requestCode, resultCode, data, () -> {
+            if (step == LOOK) show(LOOK);
+        });
+    }
+
+    @Override
     protected void onDestroy() {
+        stopWelcomeColours();
         plexGeneration++;
         if (jellyfinLogin != null) jellyfinLogin.cancel();
         super.onDestroy();
@@ -128,8 +137,8 @@ public class SetupActivity extends Screen {
         List<Integer> list = new java.util.ArrayList<>();
         // On a touch device that isn't a TV, ask first whether it's a phone/tablet or a car head unit.
         if (Mode.isTouchNonTv(this)) list.add(DEVICE);
+        list.add(LOOK);   // Make it yours first, so the apps you pick already show in your size and colours
         list.add(APPS);
-        list.add(LOOK);
         boolean car = Mode.car(this);   // Car mode hides Continue Watching, so skip the services steps
         if (!car && Watching.available(this)) list.add(SERVICES);
         if (!car && wantPlex && Plex.installed(this)) list.add(PLEX);
@@ -173,9 +182,8 @@ public class SetupActivity extends Screen {
         buttons.setAlpha(1f);
         buttons.setTranslationY(0f);
         step = s;
-        int bg = Prefs.background(this);
-        getWindow().setBackgroundDrawable(new ColorDrawable(bg));
-        root.setBackgroundColor(bg);
+        stopWelcomeColours();
+        Ui.applyBackground(this, root);
 
         topBox.removeAllViews();
         if (s != WELCOME) topBox.addView(topBar(s));
@@ -238,7 +246,10 @@ public class SetupActivity extends Screen {
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo);
         logo.setAdjustViewBounds(true);
-        box.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 100)));
+        // A big logo: about a quarter of the screen's height (160dp on a TV).
+        float heightDp = getResources().getDisplayMetrics().heightPixels / getResources().getDisplayMetrics().density;
+        int logoDp = (int) Math.max(110, Math.min(170, heightDp * 0.27f));
+        box.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, logoDp)));
 
         TextView title = text("Welcome to SimpleLauncher", 32, Color.WHITE);
         title.setPadding(0, Ui.dp(this, 16), 0, 0);
@@ -283,9 +294,21 @@ public class SetupActivity extends Screen {
         View start = addButton("Get started", true, () -> show(steps().get(0), 1));
         start.requestFocus();
 
+        // The background drifts slowly through every background colour while Welcome is up.
+        welcomeDrift = Ui.drift(root);
+
         if (introPending) {
             introPending = false;
             playIntro(glow, logo, title, maker, sub, card, start);
+        }
+    }
+
+    private android.animation.ValueAnimator welcomeDrift;
+
+    private void stopWelcomeColours() {
+        if (welcomeDrift != null) {
+            welcomeDrift.cancel();
+            welcomeDrift = null;
         }
     }
 
@@ -370,14 +393,18 @@ public class SetupActivity extends Screen {
     private View deviceCard(String title, String sub, final int mode) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(Ui.dp(this, 24), Ui.dp(this, 24), Ui.dp(this, 24), Ui.dp(this, 24));
+        card.setPadding(Ui.dp(this, 24), Ui.dp(this, 20), Ui.dp(this, 24), Ui.dp(this, 22));
         card.setFocusable(true);
         card.setClickable(true);
         android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
         bg.addState(new int[]{android.R.attr.state_focused}, Ui.rounded(this, 0xFF171C26, 16, 3, Color.WHITE));
         bg.addState(new int[]{}, Ui.rounded(this, 0xFF121620, 16, 3, 0xFF232836));
         card.setBackground(bg);
+        // The picture: a tablet and phone, or a head unit mounted in the dashboard.
+        DeviceIconView icon = new DeviceIconView(this, mode == Mode.CAR ? DeviceIconView.CAR : DeviceIconView.PHONE);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        ilp.setMargins(0, 0, 0, Ui.dp(this, 16));
+        card.addView(icon, ilp);
         card.addView(text(title, 24, Color.WHITE));
         TextView s = text(sub, 15, Ui.TEXT_DIM);
         s.setPadding(0, Ui.dp(this, 8), 0, 0);
@@ -404,15 +431,17 @@ public class SetupActivity extends Screen {
         if (apps == null) {
             box.addView(text("Finding your apps…", 15, Ui.TEXT_DIM));
         } else {
+            // Clipped, so the tiles never scroll over the heading or the buttons; the padding
+            // leaves room for a highlighted tile to grow.
             ScrollView scroll = new ScrollView(this);
-            scroll.setClipChildren(false);
-            scroll.setClipToPadding(false);
+            scroll.setClipChildren(true);
+            scroll.setClipToPadding(true);
             scroll.setVerticalScrollBarEnabled(false);
             GridLayout grid = new GridLayout(this);
             grid.setColumnCount(5);
             grid.setClipChildren(false);
             grid.setClipToPadding(false);
-            grid.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), 0, 0);
+            grid.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 12));
             tiles.clear();
             for (final Apps.Entry e : apps) {
                 Ui.Tile t = Ui.appTile(this, e);
@@ -612,13 +641,22 @@ public class SetupActivity extends Screen {
             options.addView(sizeOption("Continue Watching size", Prefs.CARD_SIZE, Prefs.cardSize(this)));
         }
         options.addView(sectionLabel("COLOURS AND CLOCK", true));
-        options.addView(option("Background", colourName(Ui.BG_NAMES, Ui.BG_COLORS, Prefs.background(this)), () -> {
-            lookReturnTag = "Background";
+        boolean picture = Prefs.backgroundImage(this) != null;
+        options.addView(option("Background colour", picture ? "Using a picture" : colourName(Ui.BG_NAMES, Ui.BG_COLORS, Prefs.background(this)), () -> {
+            lookReturnTag = "Background colour";
             Screen.open(this, new Intent(this, BackgroundPickerActivity.class));
+        }));
+        options.addView(option("Background picture", picture ? "In use \u203A" : "Choose \u203A", () -> {
+            lookReturnTag = "Background picture";
+            Pictures.choose(this);
         }));
         options.addView(option("Accent colour", colourName(Ui.ACCENT_NAMES, Ui.ACCENT_COLORS, Prefs.accent(this)), () -> {
             lookReturnTag = "Accent colour";
             Screen.open(this, new Intent(this, AccentPickerActivity.class));
+        }));
+        options.addView(option("Your own accent colour", "Spectrum \u203A", () -> {
+            lookReturnTag = "Your own accent colour";
+            Screen.open(this, new Intent(this, ColorPickerActivity.class));
         }));
         final boolean clock24 = Prefs.clock24(this);
         options.addView(option("Clock", clock24 ? "24-hour" : "12-hour", () -> {
@@ -664,51 +702,21 @@ public class SetupActivity extends Screen {
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         left.addView(CarUi.section(this, "LAYOUT", true));
-        left.addView(CarUi.layoutCards(this, null));
+        final LinearLayout cards = CarUi.layoutCards(this, null);
+        left.addView(cards);
         left.addView(CarUi.section(this, "TILE SIZE", false));
-        left.addView(CarUi.sizePanel(this, null));
+        // The layout pictures follow the slider.
+        left.addView(CarUi.sizePanel(this, () -> CarUi.refreshCards(cards)));
+        CarUi.refreshCards(cards);
         row.addView(left, new LinearLayout.LayoutParams(Ui.dp(this, 420), ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
         right.addView(CarUi.section(this, "BACKGROUND", true));
-        LinearLayout bgs = new LinearLayout(this);
-        bgs.setOrientation(LinearLayout.HORIZONTAL);
-        int bg = Prefs.background(this);
-        for (int i = 0; i < 4; i++) {
-            final int colour = Ui.BG_COLORS[i];
-            View sw = CarUi.swatch(this, colour, false, bg == colour);
-            sw.setOnClickListener(v -> {
-                Prefs.setBackground(this, colour);
-                Ui.applyBackground(this, root);
-                redraw();
-            });
-            bgs.addView(sw, swatchParams(72, 50, i > 0 ? 12 : 0));
-        }
-        TextView more = CarUi.text(this, "More ›", 15, Color.WHITE);
-        more.setGravity(Gravity.CENTER);
-        more.setBackground(Ui.rounded(this, CarUi.PANEL, 11, 3, 0x1FFFFFFF));
-        more.setClickable(true);
-        more.setOnClickListener(v -> Screen.open(this, new Intent(this, BackgroundPickerActivity.class)));
-        bgs.addView(more, swatchParams(84, 50, 12));
-        right.addView(bgs);
-        right.addView(CarUi.text(this, colourName(Ui.BG_NAMES, Ui.BG_COLORS, bg) + " background", 13, CarUi.MUTED),
-                CarUi.gapAbove(this, 8));
+        right.addView(Swatches.background(this, true, () -> Ui.applyBackground(this, root)));
 
         right.addView(CarUi.section(this, "ACCENT", false));
-        LinearLayout accents = new LinearLayout(this);
-        accents.setOrientation(LinearLayout.HORIZONTAL);
-        int accent = Prefs.accent(this);
-        for (int i = 0; i < Ui.ACCENT_COLORS.length; i++) {
-            final int colour = Ui.ACCENT_COLORS[i];
-            View sw = CarUi.swatch(this, colour, true, accent == colour);
-            sw.setOnClickListener(v -> {
-                Prefs.setAccent(this, colour);
-                redraw();
-            });
-            accents.addView(sw, swatchParams(46, 46, i > 0 ? 14 : 0));
-        }
-        right.addView(accents);
+        right.addView(Swatches.accent(this, true, this::redraw));
 
         right.addView(CarUi.section(this, "CLOCK", false));
         ToggleView toggle = new ToggleView(this);
@@ -716,7 +724,7 @@ public class SetupActivity extends Screen {
         View clock = CarUi.row(this, "24-hour clock", null, toggle);
         clock.setOnClickListener(v -> {
             Prefs.setBool(this, Prefs.CLOCK_24, !Prefs.clock24(this));
-            redraw();
+            toggle.setOn(Prefs.clock24(this));
         });
         right.addView(clock);
 
@@ -727,6 +735,8 @@ public class SetupActivity extends Screen {
         // Scrolls if the head unit's screen is short.
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(true);
+        scroll.setClipChildren(true);
+        scroll.setClipToPadding(true);
         scroll.addView(row);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         slp.setMargins(0, Ui.dp(this, 14), 0, 0);
@@ -737,11 +747,6 @@ public class SetupActivity extends Screen {
         addButton("Continue", true, () -> show(next(LOOK), 1));
     }
 
-    private LinearLayout.LayoutParams swatchParams(int w, int h, int leftGap) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, w), Ui.dp(this, h));
-        lp.setMargins(Ui.dp(this, leftGap), 0, 0, 0);
-        return lp;
-    }
 
     private void updateLookPreview() {
         if (lookPreview != null) {
@@ -1275,7 +1280,7 @@ public class SetupActivity extends Screen {
         String[][] lines = {
                 {"Mode", Mode.name(this) + " · " + Mode.detected(this)},
                 {"Your apps", appCount + (appCount == 1 ? " app" : " apps") + " on your home screen"},
-                {"Look", colourName(Ui.BG_NAMES, Ui.BG_COLORS, Prefs.background(this)) + " · "
+                {"Look", (Prefs.backgroundImage(this) != null ? "Your picture" : colourName(Ui.BG_NAMES, Ui.BG_COLORS, Prefs.background(this))) + " · "
                         + colourName(Ui.ACCENT_NAMES, Ui.ACCENT_COLORS, Prefs.accent(this)) + " · "
                         + (Prefs.clock24(this) ? "24-hour clock" : "12-hour clock")},
                 {"Services", servicesLine},
@@ -1302,6 +1307,7 @@ public class SetupActivity extends Screen {
         addButton("Back", false, () -> show(previous(DONE), -1));
         addButton("Go to my home screen", true, () -> {
             Prefs.setBool(this, Prefs.SETUP_DONE, true);
+            WhatsNewActivity.markSeen(this);   // a fresh install never gets "What's new"
             Intent home = new Intent(this, MainActivity.class);
             home.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(home);

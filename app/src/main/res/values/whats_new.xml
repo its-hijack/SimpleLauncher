@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    What's new, shown once after SimpleLauncher updates to this build (WhatsNewActivity).
+    One item per line: "Title|What changed". Rewrite these for every build.
+-->
+<resources>
+    <string-array name="whats_new">
+        <item>Make it more yours|Background pictures, your own accent colour, and a new Customisation page in Settings.</item>
+        <item>A tidier top bar|Show or hide the logo and the home button, and switch Android\'s status bar on if you like it.</item>
+        <item>Easier to arrange|In Car mode, hold an app and drag it to move it. App Selection and Recent apps are made for touch too.</item>
+        <item>Launcher Updater|Add it to your home screen to check for new builds in one tap. A green dot shows when one is out.</item>
+    </string-array>
+</resources>

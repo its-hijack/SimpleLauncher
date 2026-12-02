@@ -162,9 +162,9 @@ public class AccentPickerActivity extends Screen {
         title.setPadding(Ui.dp(this, 7), 0, 0, 0);
         head.addView(title);
         cats.addView(head);
-        String[] names = {"Home screen", "Appearance", "External Services", "Danger Zone", "Information"};
+        String[] names = {"Home screen", "Customisation", "External Services", "Danger Zone", "Information"};
         for (String n : names) {
-            boolean active = n.equals("Appearance");
+            boolean active = n.equals("Customisation");
             TextView t = text(n, 11, active ? Color.WHITE : 0xFF8A93A6);
             t.setPadding(Ui.dp(this, 8), Ui.dp(this, 5), Ui.dp(this, 8), Ui.dp(this, 5));
             if (active) t.setBackground(Ui.rounded(this, 0xFF1E2430, 6, 0, 0));

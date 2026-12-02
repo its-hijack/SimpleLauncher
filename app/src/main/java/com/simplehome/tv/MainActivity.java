@@ -157,6 +157,16 @@ public class MainActivity extends Activity {
         applySettings();
         reloadApps();
         refreshWatching(false);
+        // Now and then, quietly look for a newer build (the green dots).
+        Updater.autoCheck(this, () -> {
+            if (isDestroyed()) return;
+            paintUpdateDot();
+            if (byPkg.containsKey(Apps.UPDATER)) renderApps();
+        });
+        // Just updated to a new build: say what's new, once.
+        if (Prefs.setupDone(this) && WhatsNewActivity.due(this)) {
+            root.post(() -> WhatsNewActivity.open(this));
+        }
     }
 
     @Override
@@ -241,15 +251,22 @@ public class MainActivity extends Activity {
         ViewGroup.LayoutParams lp = logo.getLayoutParams();
         lp.height = Ui.dp(this, car ? 72 : 52);
         logo.setLayoutParams(lp);
+        // Settings › Customisation: the logo can be hidden (the clock then sits at the left edge).
+        logo.setVisibility(Prefs.showLogo(this) ? View.VISIBLE : View.GONE);
+        ViewGroup.MarginLayoutParams clockBox = (ViewGroup.MarginLayoutParams) ((View) clock.getParent().getParent()).getLayoutParams();
+        clockBox.leftMargin = Prefs.showLogo(this) ? Ui.dp(this, 16) : 0;
+        ((View) clock.getParent().getParent()).setLayoutParams(clockBox);
 
         TextView home = findViewById(R.id.btn_amazon);
         TextView apps = findViewById(R.id.btn_apps);
         TextView settings = findViewById(R.id.btn_settings);
         LinearLayout header = (LinearLayout) home.getParent();
+        ensureRecentsButton(header);
 
-        // Order: TV = Home, App Selection, Settings. Car = Apps, Settings, then the square Home.
-        // Only move them when the order is wrong, so a focused button on TV keeps its focus.
-        int last = header.getChildCount() - 1;
+        // Order: TV = Home, App Selection, Settings. Car = Apps, Settings, the square Home, then
+        // Recent apps in the top-right corner. Only move them when the order is wrong, so a
+        // focused button on TV keeps its focus.
+        int last = header.getChildCount() - 2;   // the Recent apps button is always last
         boolean ordered = car ? header.indexOfChild(home) == last : header.indexOfChild(settings) == last;
         if (!ordered) reorderButtons(header, home, apps, settings);
 
@@ -297,6 +314,9 @@ public class MainActivity extends Activity {
             hlp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
         }
         home.setLayoutParams(hlp);
+        home.setVisibility(Prefs.showHomeButton(this) ? View.VISIBLE : View.GONE);
+        recentsButton.setVisibility(car && Prefs.recentsButton(this) ? View.VISIBLE : View.GONE);
+        paintUpdateDot();
 
         // A clear gap under the top bar in Car mode, and no small "YOUR APPS" heading.
         View bar = (View) header;
@@ -306,11 +326,11 @@ public class MainActivity extends Activity {
         View appsHeading = ((ViewGroup) appsSection).getChildAt(0);
         if (appsHeading instanceof TextView) appsHeading.setVisibility(car ? View.GONE : View.VISIBLE);
 
-        // Car mode scrolls by touch: keep the scrolling tiles inside their area so they never
-        // slide over the clock and buttons. (TV keeps it unclipped so the focus glow can spill.)
-        bodyScroll.setClipChildren(car);
-        bodyScroll.setClipToPadding(car);
-        bodyFrame.setClipChildren(car);
+        // Keep the scrolling tiles inside their area so they never slide over the clock and
+        // buttons. (The focus outline is drawn above everything, so it isn't cut off.)
+        bodyScroll.setClipChildren(true);
+        bodyScroll.setClipToPadding(true);
+        bodyFrame.setClipChildren(true);
         ensureCarArrows();
     }
 
@@ -318,6 +338,7 @@ public class MainActivity extends Activity {
         header.removeView(home);
         header.removeView(apps);
         header.removeView(settings);
+        header.removeView(recentsButton);
         if (car) {
             header.addView(apps);
             header.addView(settings);
@@ -326,6 +347,54 @@ public class MainActivity extends Activity {
             header.addView(home);
             header.addView(apps);
             header.addView(settings);
+        }
+        header.addView(recentsButton);
+    }
+
+    // ------------------------------------------------------------------ Recent apps (Car mode)
+
+    private TextView recentsButton;
+
+    private void ensureRecentsButton(LinearLayout header) {
+        if (recentsButton != null) return;
+        recentsButton = new TextView(this);
+        recentsButton.setContentDescription("Recent apps");
+        recentsButton.setCompoundDrawablesWithIntrinsicBounds(getDrawable(R.drawable.ic_recents), null, null, null);
+        int side = (Ui.dp(this, 64) - Ui.dp(this, 28)) / 2;
+        recentsButton.setPadding(side, 0, side, 0);
+        recentsButton.setGravity(Gravity.CENTER);
+        recentsButton.setBackground(carButtonBackground());
+        recentsButton.setFocusable(true);
+        recentsButton.setClickable(true);
+        recentsButton.setOnClickListener(v -> openRecents());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 64), Ui.dp(this, 64));
+        lp.leftMargin = Ui.dp(this, 12);
+        header.addView(recentsButton, lp);
+    }
+
+    /** Android's own Recents if HomeCatch's service can open it; otherwise SimpleLauncher's list. */
+    private void openRecents() {
+        if (HomeButtonService.showSystemRecents()) return;
+        Screen.open(this, new Intent(this, RecentAppsActivity.class));
+    }
+
+    // ------------------------------------------------------------------ update dot
+
+    /** A small green dot on the Settings button while a newer build is waiting. */
+    private void paintUpdateDot() {
+        TextView settings = findViewById(R.id.btn_settings);
+        if (UpdaterBanner.updateWaiting(this)) {
+            android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+            dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            dot.setColor(0xFF22C55E);
+            int d = Ui.dp(this, car ? 12 : 9);
+            dot.setSize(d, d);
+            settings.setCompoundDrawablesWithIntrinsicBounds(null, null, dot, null);
+            settings.setCompoundDrawablePadding(Ui.dp(this, 8));
+            settings.setContentDescription("Settings, update available");
+        } else {
+            settings.setCompoundDrawablesWithIntrinsicBounds(null, null, null, null);
+            settings.setContentDescription(null);
         }
     }
 
@@ -539,10 +608,16 @@ public class MainActivity extends Activity {
             t.card.setBackground(Ui.plainCardBackground(this));
             t.root.setTag("app:" + pkg);
             t.root.setOnClickListener(v -> Apps.launch(this, e));
-            t.root.setOnLongClickListener(v -> {
-                showAppOptions(e);
-                return true;
-            });
+            if (car) {
+                // Car mode: hold and drag to move; hold and let go in place for the options.
+                t.root.setOnLongClickListener(v -> startTileDrag(v, e));
+                t.root.setOnDragListener((v, event) -> onTileDrag(v, event, pkg));
+            } else {
+                t.root.setOnLongClickListener(v -> {
+                    showAppOptions(e);
+                    return true;
+                });
+            }
             t.root.setOnKeyListener((v, keyCode, event) -> onMenuKey(keyCode, event, () -> showAppOptions(e)));
             tiles.add(t.root);
         }
@@ -648,6 +723,68 @@ public class MainActivity extends Activity {
         labels.add("App info");
         actions.add(() -> Apps.openAppInfo(this, e.pkg));
         dialog(e.label, labels, actions);
+    }
+
+    // ------------------------------------------------------------------ Car mode: hold and drag to move
+
+    private String draggingPkg;
+    private boolean dragMoved;
+
+    private boolean startTileDrag(View tile, Apps.Entry e) {
+        draggingPkg = e.pkg;
+        dragMoved = false;
+        View card = tile instanceof ViewGroup && ((ViewGroup) tile).getChildCount() > 0 ? ((ViewGroup) tile).getChildAt(0) : tile;
+        tile.startDragAndDrop(android.content.ClipData.newPlainText("app", e.pkg), new View.DragShadowBuilder(card), e, 0);
+        tile.animate().alpha(0.35f).setDuration(120).start();
+        return true;
+    }
+
+    private boolean onTileDrag(View target, android.view.DragEvent event, String targetPkg) {
+        switch (event.getAction()) {
+            case android.view.DragEvent.ACTION_DRAG_STARTED:
+                return draggingPkg != null;
+            case android.view.DragEvent.ACTION_DRAG_ENTERED:
+                if (!targetPkg.equals(draggingPkg)) {
+                    target.animate().scaleX(0.94f).scaleY(0.94f).setDuration(120).start();
+                    dragMoved = true;
+                }
+                return true;
+            case android.view.DragEvent.ACTION_DRAG_EXITED:
+                target.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                return true;
+            case android.view.DragEvent.ACTION_DROP:
+                target.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                if (draggingPkg != null && !targetPkg.equals(draggingPkg)) {
+                    moveFavouriteTo(draggingPkg, targetPkg);
+                    draggingPkg = null;
+                }
+                return true;
+            case android.view.DragEvent.ACTION_DRAG_ENDED:
+                target.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(120).start();
+                if (draggingPkg != null && targetPkg.equals(draggingPkg)) {
+                    // Picked up and let go without moving onto another app: show its options.
+                    final String pkg = draggingPkg;
+                    draggingPkg = null;
+                    if (!dragMoved) {
+                        Apps.Entry e = byPkg.get(pkg);
+                        if (e != null) root.post(() -> showAppOptions(e));
+                    }
+                }
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    /** Moves an app to where another one is (the one there shifts along). */
+    private void moveFavouriteTo(String pkg, String beforePkg) {
+        List<String> favs = Prefs.favourites(this);
+        int from = favs.indexOf(pkg), to = favs.indexOf(beforePkg);
+        if (from < 0 || to < 0) return;
+        favs.remove(from);
+        favs.add(to, pkg);
+        Prefs.setFavourites(this, favs);
+        root.post(this::renderApps);
     }
 
     private void moveFavourite(String pkg, int direction) {

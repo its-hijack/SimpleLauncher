@@ -24,6 +24,8 @@ final class Apps {
 
     static final String AMAZON_LAUNCHER = "com.amazon.tv.launcher";
     static final String FIRE_SETTINGS = "com.amazon.tv.settings.v2";
+    /** Launcher Updater: not a real app, it opens SimpleLauncher's Software update page. */
+    static final String UPDATER = "simplelauncher.updater";
 
     /** Google TV and Android TV's own home screens, which ignore the home app setting. */
     static final Set<String> GOOGLE_LAUNCHERS = new HashSet<>(Arrays.asList(
@@ -56,6 +58,12 @@ final class Apps {
         Map<String, Entry> found = new LinkedHashMap<>();
         collect(c, pm, Intent.CATEGORY_LEANBACK_LAUNCHER, true, found);
         collect(c, pm, Intent.CATEGORY_LAUNCHER, false, found);
+        Entry updater = new Entry();
+        updater.pkg = UPDATER;
+        updater.label = "Launcher Updater";
+        updater.leanback = true;
+        updater.banner = new UpdaterBanner(c);
+        found.put(UPDATER, updater);
         List<Entry> list = new ArrayList<>(found.values());
         Collections.sort(list, (a, b) -> a.label.compareToIgnoreCase(b.label));
         return list;
@@ -89,7 +97,37 @@ final class Apps {
         }
     }
 
+    private static final String RECENTS = "recent_apps";
+
+    /** Apps opened from SimpleLauncher, newest first (Car mode's Recent apps). */
+    static List<String> recent(Context c) {
+        String saved = Prefs.get(c).getString(RECENTS, "");
+        List<String> out = new ArrayList<>();
+        for (String p : saved.split(",")) if (!p.isEmpty()) out.add(p);
+        return out;
+    }
+
+    private static void remember(Context c, String pkg) {
+        List<String> list = recent(c);
+        list.remove(pkg);
+        list.add(0, pkg);
+        while (list.size() > 12) list.remove(list.size() - 1);
+        StringBuilder sb = new StringBuilder();
+        for (String p : list) sb.append(sb.length() > 0 ? "," : "").append(p);
+        Prefs.get(c).edit().putString(RECENTS, sb.toString()).apply();
+    }
+
     static void launch(Context c, Entry e) {
+        if (!UPDATER.equals(e.pkg)) remember(c, e.pkg);
+        if (UPDATER.equals(e.pkg)) {
+            Intent u = new Intent(c, UpdateActivity.class).putExtra(UpdateActivity.EXTRA_FROM_HOME, true);
+            if (c instanceof android.app.Activity) {
+                Screen.open((android.app.Activity) c, u);
+            } else {
+                c.startActivity(u.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
+            return;
+        }
         Intent intent = new Intent(Intent.ACTION_MAIN);
         intent.addCategory(e.leanback ? Intent.CATEGORY_LEANBACK_LAUNCHER : Intent.CATEGORY_LAUNCHER);
         intent.setClassName(e.pkg, e.activity);
@@ -124,6 +162,10 @@ final class Apps {
     }
 
     static void openAppInfo(Context c, String pkg) {
+        if (UPDATER.equals(pkg)) {
+            toast(c, "Launcher Updater is part of SimpleLauncher");
+            return;
+        }
         Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null));
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (!tryStart(c, intent)) toast(c, "Couldn't open app info");

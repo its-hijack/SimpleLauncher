@@ -123,8 +123,68 @@ final class Ui {
     /** Applies the window and root background colour chosen in Settings. */
     static void applyBackground(Activity a, View root) {
         int color = Prefs.background(a);
-        a.getWindow().setBackgroundDrawable(new ColorDrawable(color));
-        root.setBackgroundColor(color);
+        android.graphics.Bitmap picture = Wallpapers.current(a);
+        if (picture != null) {
+            // A background picture fills the window, slightly darkened so text stays readable.
+            a.getWindow().setBackgroundDrawable(new Wallpapers.CropDrawable(picture, 0x59));
+            root.setBackground(null);
+        } else {
+            a.getWindow().setBackgroundDrawable(new ColorDrawable(color));
+            root.setBackgroundColor(color);
+        }
+        applyStatusBar(a);
+    }
+
+    /**
+     * The slow colour drift behind the welcome and What's new screens: through every colour in
+     * the background picker (BG_COLORS, so new colours join in automatically), about six
+     * seconds each, looping. Cancel the returned animator when the screen goes.
+     */
+    static android.animation.ValueAnimator drift(final View view) {
+        int[] colours = new int[BG_COLORS.length + 1];
+        for (int i = 0; i < BG_COLORS.length; i++) colours[i] = BG_COLORS[i];
+        colours[BG_COLORS.length] = BG_COLORS[0];
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofArgb(colours);
+        a.setDuration(6000L * BG_COLORS.length);
+        a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        a.setInterpolator(new android.view.animation.LinearInterpolator());
+        a.addUpdateListener(an -> view.setBackgroundColor((Integer) an.getAnimatedValue()));
+        a.start();
+        return a;
+    }
+
+    /** A soft accent-coloured glow that floats slowly behind a screen's content. */
+    static View glow(Context c, int sizeDp) {
+        View g = new View(c);
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setGradientType(android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT);
+        d.setGradientRadius(dp(c, sizeDp) / 2f);
+        int a = accent(c) & 0x00FFFFFF;
+        d.setColors(new int[]{a | 0x2A000000, a});
+        g.setBackground(d);
+        g.animate().translationX(-dp(c, 140)).translationY(dp(c, 70)).setDuration(15000)
+                .setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator())
+                .withEndAction(() -> floatBack(g, c)).start();
+        return g;
+    }
+
+    private static void floatBack(final View g, final Context c) {
+        if (g.getParent() == null) return;
+        g.animate().translationX(0).translationY(0).setDuration(15000)
+                .withEndAction(() -> {
+                    if (g.getParent() == null) return;
+                    g.animate().translationX(-dp(c, 140)).translationY(dp(c, 70)).setDuration(15000)
+                            .withEndAction(() -> floatBack(g, c)).start();
+                }).start();
+    }
+
+    /** Android's status bar: hidden unless switched on in Settings › Customisation. */
+    static void applyStatusBar(Activity a) {
+        if (Prefs.statusBar(a)) {
+            a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        } else {
+            a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        }
     }
 
     /** Grow the card slightly while its tile is selected. */

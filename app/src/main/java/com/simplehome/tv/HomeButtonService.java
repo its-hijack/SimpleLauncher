@@ -80,6 +80,17 @@ public class HomeButtonService extends AccessibilityService {
         }
     };
 
+    /** Car mode's Recent apps button: Android's own Recents screen, if this service is running. */
+    static boolean showSystemRecents() {
+        HomeButtonService s = instance;
+        if (s == null) return false;
+        try {
+            return s.performGlobalAction(GLOBAL_ACTION_RECENTS);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();

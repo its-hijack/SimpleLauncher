@@ -40,6 +40,15 @@ final class Prefs {
     static final String SETUP_PLEX = "setup_connect_plex";
     static final String SETUP_JELLYFIN = "setup_connect_jellyfin";
     static final String ARROWS_LEFT = "car_arrows_left";   // Car mode: page arrows on the left (default right)
+    // V1.1
+    static final String SHOW_HOME_BUTTON = "show_home_button";   // the Return home / Amazon Home / Google Home button
+    static final String SHOW_LOGO = "show_logo";                 // the SimpleLauncher logo on the home screen
+    static final String STATUS_BAR = "show_status_bar";          // Android's status bar along the top
+    static final String BG_IMAGE = "background_image";           // path of the saved wallpaper in use, or none
+    static final String CUSTOM_ACCENT = "custom_accent";         // the colour chosen on the spectrum, or 0
+    static final String AUTO_UPDATE = "auto_update_check";       // check GitHub every few hours, show green dots
+    static final String SEEN_BUILD = "whats_new_seen_build";     // last build whose What's new was shown
+    static final String RECENTS_BUTTON = "car_recents_button";   // Car mode: Recent apps button on the home screen
 
     static final int DEFAULT_BACKGROUND = 0xFF0C0F15;
 
@@ -123,6 +132,40 @@ final class Prefs {
         return get(c).getBoolean(ARROWS_LEFT, false);
     }
 
+    static boolean showHomeButton(Context c) {
+        return get(c).getBoolean(SHOW_HOME_BUTTON, true);
+    }
+
+    static boolean showLogo(Context c) {
+        return get(c).getBoolean(SHOW_LOGO, true);
+    }
+
+    static boolean recentsButton(Context c) {
+        return get(c).getBoolean(RECENTS_BUTTON, true);
+    }
+
+    static boolean statusBar(Context c) {
+        return get(c).getBoolean(STATUS_BAR, false);
+    }
+
+    /** The saved wallpaper in use, or null for a plain colour. */
+    static String backgroundImage(Context c) {
+        String p = get(c).getString(BG_IMAGE, null);
+        return p != null && new java.io.File(p).isFile() ? p : null;
+    }
+
+    static void setBackgroundImage(Context c, String path) {
+        get(c).edit().putString(BG_IMAGE, path).apply();
+    }
+
+    static int customAccent(Context c) {
+        return get(c).getInt(CUSTOM_ACCENT, 0);
+    }
+
+    static boolean autoUpdate(Context c) {
+        return get(c).getBoolean(AUTO_UPDATE, true);
+    }
+
     static void setInt(Context c, String key, int value) {
         get(c).edit().putInt(key, value).apply();
     }
@@ -153,8 +196,9 @@ final class Prefs {
         return get(c).getInt(BACKGROUND, DEFAULT_BACKGROUND);
     }
 
+    /** Choosing a colour also stops using a wallpaper picture. */
     static void setBackground(Context c, int color) {
-        get(c).edit().putInt(BACKGROUND, color).apply();
+        get(c).edit().putInt(BACKGROUND, color).remove(BG_IMAGE).apply();
     }
 
     // ---- Plex

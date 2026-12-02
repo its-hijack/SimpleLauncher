@@ -82,11 +82,11 @@ final class Updater {
             int code = conn.getResponseCode();
             if (code == 404) {
                 throw new UpdateException("No release on GitHub yet",
-                        "There isn't a published SimpleLauncher release to check against. Nothing on your TV was changed.");
+                        "There isn't a published SimpleLauncher release to check against. Nothing on your device was changed.");
             }
             if (code == 403 || code == 429) {
                 throw new UpdateException("GitHub asked us to wait",
-                        "GitHub allows 60 checks an hour from one network. Try again a little later. Nothing on your TV was changed.");
+                        "GitHub allows 60 checks an hour from one network. Try again a little later. Nothing on your device was changed.");
             }
             if (code != 200) throw new IOException("HTTP " + code);
 
@@ -94,7 +94,7 @@ final class Updater {
             Release r = new Release();
             r.build = json.optString("tag_name", "").trim();
             String name = json.optString("name", "");
-            Matcher v = Pattern.compile("\\b(V\\d+)\\b").matcher(name);
+            Matcher v = Pattern.compile("\\b(V\\d+(?:\\.\\d+)?)\\b").matcher(name);
             r.version = v.find() ? v.group(1) : BuildConfig.RELEASE_VERSION;
             r.notes = tidyNotes(json.optString("body", ""));
             r.published = niceDate(json.optString("published_at", ""));
@@ -122,10 +122,38 @@ final class Updater {
             throw e;
         } catch (Exception e) {
             throw new UpdateException("GitHub couldn't be reached",
-                    "Check your TV is online, then try again. Nothing on your TV was changed.");
+                    "Check your device is online, then try again. Nothing on your device was changed.");
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    private static final long AUTO_EVERY_MS = 6L * 60 * 60 * 1000;
+    private static volatile boolean autoRunning;
+
+    /**
+     * The quiet check behind the green dots: at most every few hours, only when switched on
+     * (Software update › Check for updates automatically). Runs onDone on the main thread
+     * after a check, whatever it found.
+     */
+    static void autoCheck(final Context c, final Runnable onDone) {
+        if (!Prefs.autoUpdate(c) || autoRunning) return;
+        long last = Math.max(Prefs.get(c).getLong(PREF_CHECKED, 0), Prefs.get(c).getLong("update_auto_tried", 0));
+        if (System.currentTimeMillis() - last < AUTO_EVERY_MS) return;
+        autoRunning = true;
+        final Context app = c.getApplicationContext();
+        final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        new Thread(() -> {
+            try {
+                latest(app);
+            } catch (UpdateException ignored) {
+                // Offline or rate-limited: try again next time, no fuss.
+                Prefs.get(app).edit().putLong("update_auto_tried", System.currentTimeMillis() - AUTO_EVERY_MS + 30L * 60 * 1000).apply();
+            } finally {
+                autoRunning = false;
+            }
+            if (onDone != null) main.post(onDone);
+        }, "update-auto-check").start();
     }
 
     /** Is GitHub's build newer than the one running? */
@@ -281,7 +309,7 @@ final class Updater {
                 }
             }
             throw new UpdateException("The download didn't finish",
-                    "Check your TV is online, then try again. Nothing on your TV was changed.");
+                    "Check your device is online, then try again. Nothing on your device was changed.");
         } finally {
             if (conn != null) conn.disconnect();
         }

@@ -12,8 +12,9 @@ and the shows you're part-way through.
 - **Your apps, your way.** Choose which apps sit across the middle of the screen, and in what order.
 - **Continue Watching (Plex).** Carry on where you left off, straight from the home screen.
 - **No adverts, no tracking, no autoplay.** It's quiet, fast and lightweight.
-- **Made to look good.** Smooth animations, and background and accent colours you choose.
-- **Updates itself when you ask.** Settings › Information › Software update checks here for a newer build and installs it.
+- **Made to look good.** Smooth animations, background colours or your own picture, and any accent colour you like (Settings › Customisation).
+- **Keeps itself up to date.** Software update (Settings › Information, or the Launcher Updater tile you can add to your home screen) checks here for a newer build and installs it. A small green dot on Settings tells you when one is out; switch that off on the update page if you'd rather not know.
+- **Tells you what's new.** After an update, a What's new screen shows what changed in that build.
 - **Works on Fire TV and other Android devices.** It detects which it's running on and sets itself up to suit.
 
 ## What it looks like
@@ -43,6 +44,10 @@ for devices that have been tested, so nothing can go wrong on the rest.
 - **Car mode** is a big, touch-first version for Android car head units: larger tiles in a grid,
   on-screen page arrows, and no Continue Watching. On a touchscreen that isn't a TV, setup asks
   whether it's a phone/tablet or a head unit; you can also change it in Settings › Information › Running in.
+  Hold an app on the home screen and drag it to move it, and use the Recent apps button (top right) to
+  jump back to an app. Background pictures can be picked straight from a USB stick.
+
+**Current version: V1.1** (build 021226-4.0).
 
 Want your device supported? [Open an issue](../../issues) with its name and model code. SimpleScript
 shows the model code when it connects.
