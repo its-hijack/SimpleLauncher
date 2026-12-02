@@ -1,4 +1,5 @@
 SimpleLauncher V1.1 is a big update: more ways to make it yours, a proper Car mode for Android head units, and updates that look after themselves.
+Introducing a vast new range of features from background images to custom accent colours.
 
 • Make it yours: background pictures (from your device or a USB stick, kept even after the stick comes out), your own accent colour from a colour spectrum, and a new Customisation page in Settings.
 • A tidier top bar: show or hide the logo, the home button and Android's status bar.
