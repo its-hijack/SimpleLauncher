@@ -137,7 +137,9 @@ suit a PC:
 - **Finds your apps by itself.** Everything in your Start menu, Microsoft Store apps included. You can add
   your own programs, games and websites too.
 - **Artwork from the internet.** Each app gets a picture found online by its name, or one you choose.
-- **Your own photo as the background,** or your Windows wallpaper.
+- **Your own photo as the background,** your Windows wallpaper, or any colour you like.
+- **The same Customisation as on TV:** colour swatches, your own accent colour, 15 app sizes and an optional
+  Recently used row.
 - **Mouse, keyboard, remote or controller.** Tiles lift and glow as you move over them.
 - **Gets you back.** It can start with Windows and come back when you close an app.
   Ctrl + Alt + Home, or holding View + Menu on a controller, brings it back from anywhere.
@@ -147,7 +149,10 @@ suit a PC:
 To install it, download **SimpleLauncherHTPC-…-Setup.exe** from the newest release whose name starts with
 "SimpleLauncher for Windows" on the [releases page](../../releases) and run it. It needs 64-bit Windows 10 or 11.
 It isn't code-signed yet, so Windows may say "Windows protected your PC" the first time: choose
-**More info › Run anyway**. Updates: **Settings › Information › Software update**.
+**More info › Run anyway**. It looks for updates by itself and shows a small green dot on Settings when one
+is out; you can also check in **Settings › Information › Software update** or with the Launcher Updater tile.
+
+**Current Windows version: V1.2** (build 201226-2.0).
 
 ---
 
