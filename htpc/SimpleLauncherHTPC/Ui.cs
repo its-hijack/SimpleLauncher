@@ -24,6 +24,8 @@ namespace SimpleLauncherHTPC
 
         /// <summary>Left/right on a slider or choice row: -1 or +1. Return true if it used the press.</summary>
         public Func<int, bool> Adjust;
+        /// <summary>Any arrow key or controller direction (before moving the highlight). Return true if it used the press.</summary>
+        public Func<FocusNavigationDirection, bool> Steer;
         public Action<bool> Highlighted;
         public bool Lift;
         public Brush NormalBackground = Brushes.Transparent, FocusBackground;
@@ -142,7 +144,43 @@ namespace SimpleLauncherHTPC
             return b;
         }
 
-        public static Color Accent => C(AccentColors[Clamp(Settings.Current.Accent, AccentColors.Length)]);
+        public static Color Accent => Settings.Current.Accent == AccentColors.Length && Settings.Current.AccentOwn >= 0
+            ? C((uint)Settings.Current.AccentOwn)
+            : C(AccentColors[Clamp(Settings.Current.Accent, AccentColors.Length)]);
+
+        public static string AccentName => Settings.Current.Accent == AccentColors.Length && Settings.Current.AccentOwn >= 0
+            ? "Your own" : AccentNames[Clamp(Settings.Current.Accent, AccentNames.Length)];
+
+        /// <summary>The background colour: one of the seven, or your own.</summary>
+        public static Color BgColour => Settings.Current.BgColour == BgColors.Length && Settings.Current.BgOwn >= 0
+            ? C((uint)Settings.Current.BgOwn)
+            : C(BgColors[Clamp(Settings.Current.BgColour, BgColors.Length)]);
+
+        /// <summary>"Dark", "Your own", "Your photo"...: what the background is now.</summary>
+        public static string BgName
+        {
+            get
+            {
+                var s = Settings.Current;
+                if (s.BgMode == "photo") return "Your photo";
+                if (s.BgMode == "wallpaper") return "Your Windows wallpaper";
+                return s.BgColour == BgColors.Length && s.BgOwn >= 0 ? "Your own colour" : BgNames[Clamp(s.BgColour, BgNames.Length)];
+            }
+        }
+
+        public static Color Darken(Color c, double f) => Color.FromRgb((byte)(c.R * f), (byte)(c.G * f), (byte)(c.B * f));
+
+        public static uint Rgb(Color c) => ((uint)c.R << 16) | ((uint)c.G << 8) | c.B;
+
+        /// <summary>The 15 app sizes: "Medium (8 of 15)".</summary>
+        public static string AppSizeName(int size)
+        {
+            size = Clamp(size, 15);
+            string word = size <= 1 ? "Tiny" : size <= 4 ? "Small" : size <= 8 ? "Medium" : size <= 11 ? "Large" : "Huge";
+            return word + " (" + (size + 1) + " of 15)";
+        }
+
+        public static readonly Color Green = C(0x22C55E);
 
         public static int Clamp(int v, int count) => Math.Max(0, Math.Min(count - 1, v));
 
@@ -232,6 +270,7 @@ namespace SimpleLauncherHTPC
         public const string PlusIcon = "M12,5 L12,19 M5,12 L19,12";
         public const string FolderIcon = "M3,7 A2,2 0 0 1 5,5 L9,5 L11,7 L19,7 A2,2 0 0 1 21,9 L21,17 A2,2 0 0 1 19,19 L5,19 A2,2 0 0 1 3,17 Z";
         public const string TickIcon = "M5,12 L10,17 L19,7";
+        public const string UpdateIcon = "M20,12 A8,8 0 1 1 17.66,6.34 M20,4 L20,9 L15,9";
 
         // ------------------------------------------------------------------ buttons
 
@@ -399,18 +438,23 @@ namespace SimpleLauncherHTPC
         }
 
         /// <summary>Five steps, Smallest to Largest. Left and right change it; so does clicking a dot.</summary>
-        public static Clickable Steps(string title, int value, Action<int> set)
+        public static Clickable Steps(string title, int value, Action<int> set) =>
+            Steps(title, value, 5, i => SizeNames[i], set);
+
+        /// <summary>Any number of steps: a row of dots and the step's name. Left and right change it; so does clicking a dot.</summary>
+        public static Clickable Steps(string title, int value, int count, Func<int, string> nameOf, Action<int> set)
         {
-            int current = Clamp(value, 5);
-            var name = T(SizeNames[current], 14, Colors.White, FontWeights.SemiBold);
-            name.Width = 74;
+            int current = Clamp(value, count);
+            bool many = count > 6;
+            var name = T(nameOf(current), 14, Colors.White, FontWeights.SemiBold);
+            name.Width = many ? 140 : 74;
             name.TextAlignment = TextAlignment.Right;
             var dots = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var bars = new List<Border>();
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < count; i++)
             {
                 int idx = i;
-                var b = new Border { Width = 22, Height = 8, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 5, 0) };
+                var b = new Border { Width = many ? 12 : 22, Height = 8, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, many ? 4 : 5, 0) };
                 b.MouseLeftButtonUp += (s, e) =>
                 {
                     e.Handled = true;
@@ -423,8 +467,8 @@ namespace SimpleLauncherHTPC
             }
             void Draw()
             {
-                for (int i = 0; i < 5; i++) bars[i].Background = B(i <= current ? Accent : Track);
-                name.Text = SizeNames[current];
+                for (int i = 0; i < count; i++) bars[i].Background = B(i <= current ? Accent : Track);
+                name.Text = nameOf(current);
             }
             Draw();
             var right = new StackPanel { Orientation = Orientation.Horizontal };
@@ -434,7 +478,7 @@ namespace SimpleLauncherHTPC
             row.Adjust = d =>
             {
                 int to = current + d;
-                if (to < 0 || to > 4) return false;
+                if (to < 0 || to > count - 1) return false;
                 current = to;
                 Draw();
                 set(current);
@@ -442,11 +486,132 @@ namespace SimpleLauncherHTPC
             };
             row.Clicked += () =>
             {
-                current = (current + 1) % 5;
+                current = (current + 1) % count;
                 Draw();
                 set(current);
             };
             return row;
+        }
+
+        // ------------------------------------------------------------------ swatches (Customisation)
+
+        /// <summary>
+        /// A colour swatch: a rounded box (backgrounds) or a circle (accents). The one in use has a tick;
+        /// the highlighted one has a white ring, so the two never look alike.
+        /// </summary>
+        public static Clickable Swatch(Brush fill, bool chosen, bool round, string name, Action click, string tag, double w = 64, double h = 40)
+        {
+            if (round) h = w;
+            var inner = new Grid();
+            inner.Children.Add(new Border
+            {
+                Background = fill, CornerRadius = new CornerRadius(round ? w / 2 : 8),
+                BorderBrush = B(A(0xFFFFFF, 0.14)), BorderThickness = new Thickness(2), Margin = new Thickness(4)
+            });
+            if (chosen)
+            {
+                inner.Children.Add(new Border
+                {
+                    Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Brushes.White,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                    Child = Icon(TickIcon, 11, Bg, 3)
+                });
+            }
+            var c = new Clickable
+            {
+                Width = w + 8, Height = h + 8, CornerRadius = new CornerRadius(round ? (w + 8) / 2 : 11), BorderThickness = new Thickness(2.5),
+                FocusBorder = B(Colors.White), Child = inner, Tag = tag, Margin = new Thickness(0, 0, 6, 0)
+            };
+            System.Windows.Automation.AutomationProperties.SetName(c, name + (chosen ? ", in use" : ""));
+            c.ToolTip = name;
+            c.Clicked += click;
+            return c;
+        }
+
+        public static LinearGradientBrush Spectrum(double angle = 0)
+        {
+            var stops = new GradientStopCollection();
+            uint[] hues = { 0xFF3B30, 0xFFCC00, 0x34C759, 0x00C7BE, 0x007AFF, 0xAF52DE, 0xFF2D55 };
+            for (int i = 0; i < hues.Length; i++) stops.Add(new GradientStop(C(hues[i]), i / (double)(hues.Length - 1)));
+            var b = new LinearGradientBrush(stops, angle);
+            b.Freeze();
+            return b;
+        }
+
+        /// <summary>The rainbow "+" swatch: make your own colour on the spectrum.</summary>
+        public static Clickable RainbowSwatch(bool round, string name, Action click, string tag, double w = 64, double h = 40)
+        {
+            if (round) h = w;
+            var inner = new Grid();
+            inner.Children.Add(new Border { Background = Spectrum(round ? 45 : 0), CornerRadius = new CornerRadius(round ? w / 2 : 8), Margin = new Thickness(4) });
+            var plus = Icon(PlusIcon, round ? 16 : 18, Colors.White, 3);
+            plus.Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 1, Opacity = 0.6 };
+            plus.HorizontalAlignment = HorizontalAlignment.Center;
+            plus.VerticalAlignment = VerticalAlignment.Center;
+            inner.Children.Add(plus);
+            var c = new Clickable
+            {
+                Width = w + 8, Height = h + 8, CornerRadius = new CornerRadius(round ? (w + 8) / 2 : 11), BorderThickness = new Thickness(2.5),
+                FocusBorder = B(Colors.White), Child = inner, Tag = tag, Margin = new Thickness(0, 0, 6, 0)
+            };
+            System.Windows.Automation.AutomationProperties.SetName(c, name);
+            c.ToolTip = name;
+            c.Clicked += click;
+            return c;
+        }
+
+        /// <summary>Two or more segments, like Colour | Picture. The one in use: white with a tick. Highlighted: an accent ring.</summary>
+        public static StackPanel Segments(string[] names, int chosen, Action<int> pick, string tagPrefix)
+        {
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
+            var holder = new Border { Background = B(A(0xFFFFFF, 0.06)), CornerRadius = new CornerRadius(12), Padding = new Thickness(4), Child = bar };
+            for (int i = 0; i < names.Length; i++)
+            {
+                int idx = i;
+                bool on = i == chosen;
+                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                if (on)
+                {
+                    var tick = Icon(TickIcon, 12, Bg, 3);
+                    tick.Margin = new Thickness(0, 0, 7, 0);
+                    row.Children.Add(tick);
+                }
+                var t = T(names[i], 14, on ? Bg : C(0xC9CFDA), FontWeights.Medium);
+                row.Children.Add(t);
+                var c = new Clickable
+                {
+                    Child = row, Padding = new Thickness(18, 8, 18, 9), CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(2),
+                    NormalBackground = on ? B(Colors.White) : Brushes.Transparent, FocusBorder = B(Accent), Tag = tagPrefix + i, Margin = new Thickness(0, 0, 4, 0)
+                };
+                c.Background = c.NormalBackground;
+                c.Clicked += () => pick(idx);
+                bar.Children.Add(c);
+            }
+            var outer = new StackPanel { Orientation = Orientation.Horizontal };
+            outer.Children.Add(holder);
+            return outer;
+        }
+
+        /// <summary>The small green dot that says an update is out.</summary>
+        public static Border Dot(double size = 12) => new Border
+        {
+            Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = B(Green),
+            BorderBrush = B(Bg), BorderThickness = new Thickness(2), IsHitTestVisible = false
+        };
+
+        /// <summary>Puts the green dot on a button's top-right corner.</summary>
+        public static void AddDot(Clickable pill)
+        {
+            var content = pill.Child;
+            pill.Child = null;
+            var g = new Grid();
+            g.Children.Add(content);
+            var dot = Dot(13);
+            dot.HorizontalAlignment = HorizontalAlignment.Right;
+            dot.VerticalAlignment = VerticalAlignment.Top;
+            dot.Margin = new Thickness(0, -10, -18, 0);
+            g.Children.Add(dot);
+            pill.Child = g;
         }
 
         public static TextBox Input(string text, string hint = null)
@@ -492,9 +657,11 @@ namespace SimpleLauncherHTPC
         public static FrameworkElement Tile(AppEntry a, double w, double h, Action click, Action menu, string badge = null, string tag = null, bool faded = false)
         {
             string name = Settings.Current.NameOf(a);
-            string art = Settings.Current.ArtOf(a.Id);
+            bool updater = a.Id == Catalog.UpdaterId;
+            string art = updater ? null : Settings.Current.ArtOf(a.Id);
             var inner = new Grid();
-            if (art == null)
+            if (updater) inner.Children.Add(UpdaterArt(w, h));
+            else if (art == null)
             {
                 var mark = T(name.ToUpperInvariant(), Math.Max(13, Math.Min(20, w / 9)), Colors.White, FontWeights.Bold);
                 mark.HorizontalAlignment = HorizontalAlignment.Center;
@@ -538,7 +705,9 @@ namespace SimpleLauncherHTPC
                 Opacity = faded ? 0.55 : 1
             };
             System.Windows.Automation.AutomationProperties.SetName(tile, name);
-            tile.NormalBackground = ArtBrush(a.Id, art, (int)(w * 2));
+            tile.NormalBackground = updater
+                ? new LinearGradientBrush(Darken(Accent, 0.55), C(0x10131A), 45)
+                : ArtBrush(a.Id, art, (int)(w * 2));
             tile.Background = tile.NormalBackground;
             if (click != null) tile.Clicked += click;
             if (menu != null) tile.MenuRequested += menu;
@@ -552,6 +721,38 @@ namespace SimpleLauncherHTPC
             sp.Children.Add(tile);
             sp.Children.Add(label);
             return sp;
+        }
+
+        /// <summary>Launcher Updater's tile: the logo, the update arrows and its name, with the green dot when an update is out.</summary>
+        static FrameworkElement UpdaterArt(double w, double h)
+        {
+            var g = new Grid { IsHitTestVisible = false };
+            double k = Math.Max(0.4, w / 214.0);
+            var col = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var icons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+            icons.Children.Add(Logo(34 * k));
+            var arrows = Icon(UpdateIcon, 26 * k, Colors.White, Math.Max(1.5, 2.6 * k));
+            arrows.Margin = new Thickness(10 * k, 0, 0, 0);
+            arrows.VerticalAlignment = VerticalAlignment.Center;
+            icons.Children.Add(arrows);
+            col.Children.Add(icons);
+            if (h >= 50)
+            {
+                var t = T("Launcher Updater", Math.Max(10, 15 * k), Colors.White, FontWeights.SemiBold);
+                t.HorizontalAlignment = HorizontalAlignment.Center;
+                t.Margin = new Thickness(0, 8 * k, 0, 0);
+                col.Children.Add(t);
+            }
+            g.Children.Add(col);
+            if (Updater.UpdateKnown)
+            {
+                var dot = Dot(Math.Max(10, 14 * k));
+                dot.HorizontalAlignment = HorizontalAlignment.Right;
+                dot.VerticalAlignment = VerticalAlignment.Top;
+                dot.Margin = new Thickness(0, 8, 8, 0);
+                g.Children.Add(dot);
+            }
+            return g;
         }
 
         public static Clickable TileOf(FrameworkElement tileWithLabel) =>

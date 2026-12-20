@@ -15,8 +15,8 @@ namespace SimpleLauncherHTPC
         public string Args { get; set; }
         public bool Custom { get; set; }
 
-        public string KindLabel => Custom
-            ? "Your own · " + (Kind == "website" ? "website" : Kind == "store" ? "Store app" : "program")
+        public string KindLabel => Kind == "updater" ? "SimpleLauncher"
+            : Custom ? "Your own · " + (Kind == "website" ? "website" : Kind == "store" ? "Store app" : "program")
             : Kind == "store" ? "Store app" : Kind == "website" ? "Website" : "Program";
     }
 
@@ -51,12 +51,21 @@ namespace SimpleLauncherHTPC
 
         // Home screen
         public bool Grid { get; set; } = true;
-        public int AppSize { get; set; } = 2;
+        public int AppSize { get; set; } = 2;            // the old five sizes (before V1.2); AppScale replaces it
+        public int AppScale { get; set; } = -1;          // 0-14, -1: not set yet (worked out from AppSize)
         public int CardSize { get; set; } = 2;
+        public bool ShowRecent { get; set; }             // Recently used row: off unless you turn it on
+        public int RecentCount { get; set; } = 6;        // 4, 6 or 8
+        public List<string> Recent { get; set; } = new List<string>();   // apps opened from SimpleLauncher, newest first
+        public bool ShowLogo { get; set; } = true;
+        public bool ShowDesktopButton { get; set; } = true;
+        public bool ShowAppsButton { get; set; } = true;
 
-        // Appearance
-        public int Accent { get; set; }
-        public int BgColour { get; set; }
+        // Customisation
+        public int Accent { get; set; }                  // 0-4 the presets, 5: your own colour
+        public int AccentOwn { get; set; } = -1;         // your own accent colour (RGB), -1: none yet
+        public int BgColour { get; set; }                // 0-6 the presets, 7: your own colour
+        public int BgOwn { get; set; } = -1;             // your own background colour (RGB), -1: none yet
         public string BgMode { get; set; } = "colour";       // "colour", "photo" or "wallpaper"
         public string BgPhoto { get; set; }
         public List<string> Photos { get; set; } = new List<string>();
@@ -74,6 +83,12 @@ namespace SimpleLauncherHTPC
         public bool PowerSleep { get; set; } = true;
         public bool PowerRestart { get; set; } = true;
         public bool PowerShutDown { get; set; } = true;
+
+        // Software update
+        public bool AutoUpdate { get; set; } = true;     // look for updates now and then, and show a green dot
+        public string KnownUpdate { get; set; }          // newest build found on GitHub, if newer than this one
+        public DateTime LastCheck { get; set; }
+        public string SeenBuild { get; set; }            // the build whose What's new has been shown
 
         // Artwork
         public string SgdbKey { get; set; }
@@ -136,6 +151,26 @@ namespace SimpleLauncherHTPC
             Current = new Settings();
             Load();
             Save();
+        }
+
+        /// <summary>App size, 0-14. The first time, carries over the size from before V1.2.</summary>
+        public int Scale
+        {
+            get
+            {
+                if (AppScale < 0) AppScale = Math.Max(0, Math.Min(14, 5 + Math.Max(0, Math.Min(4, AppSize))));
+                return Math.Max(0, Math.Min(14, AppScale));
+            }
+            set => AppScale = Math.Max(0, Math.Min(14, value));
+        }
+
+        /// <summary>Remembers an app you opened, for the Recently used row.</summary>
+        public void Remember(string id)
+        {
+            if (string.IsNullOrEmpty(id) || id == Catalog.UpdaterId) return;
+            Recent.Remove(id);
+            Recent.Insert(0, id);
+            while (Recent.Count > 20) Recent.RemoveAt(Recent.Count - 1);
         }
 
         public string NameOf(AppEntry a) => a == null ? "" : Names.TryGetValue(a.Id, out var n) && !string.IsNullOrWhiteSpace(n) ? n : a.Name;

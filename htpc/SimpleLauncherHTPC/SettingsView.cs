@@ -15,7 +15,7 @@ namespace SimpleLauncherHTPC
 
         List<string> Categories()
         {
-            var list = new List<string> { "Home screen", "Appearance", "Windows" };
+            var list = new List<string> { "Home screen", "Customisation", "Windows" };
             if (Settings.Current.ContinueWatching) list.Add("External Services");
             list.Add("Danger Zone");
             list.Add("Information");
@@ -74,7 +74,7 @@ namespace SimpleLauncherHTPC
             switch (category)
             {
                 case "Home screen": HomeScreen(right); break;
-                case "Appearance": Appearance(right); break;
+                case "Customisation": Customisation(right); break;
                 case "Windows": WindowsPage(right); break;
                 case "External Services": Services(right); break;
                 case "Danger Zone": DangerZone(right); break;
@@ -98,11 +98,13 @@ namespace SimpleLauncherHTPC
         void HomeScreen(Panel p)
         {
             var s = Settings.Current;
-            p.Children.Add(Ui.Section("Layout", 4));
+            p.Children.Add(Ui.Section("Your apps", 4));
+            p.Children.Add(Tagged(Ui.Row("App Selection", "Choose the apps on your home screen, and add your own", "Open ›", () => Host.Go(new AppSelectionView())), "appselection"));
+            p.Children.Add(Ui.Section("Layout"));
             p.Children.Add(LayoutPictures(this));
-            p.Children.Add(Tagged(Ui.Steps("App size", s.AppSize, v =>
+            p.Children.Add(Tagged(Ui.Steps("App size", s.Scale, 15, Ui.AppSizeName, v =>
             {
-                s.AppSize = v;
+                s.Scale = v;
                 Settings.Save();
             }), "appsize"));
             if (s.ContinueWatching)
@@ -243,22 +245,214 @@ namespace SimpleLauncherHTPC
             Host.ShowPanel(sp, 560);
         }
 
-        // ------------------------------------------------------------------ Appearance
+        // ------------------------------------------------------------------ Customisation
 
-        void Appearance(Panel p)
+        int bgTab = Settings.Current.BgMode == "colour" ? 0 : 1;   // which half of Colour | Picture is showing
+
+        void Customisation(Panel p)
         {
             var s = Settings.Current;
             p.Children.Add(Ui.Section("Background", 4));
-            string bg = s.BgMode == "photo" ? "Your photo" : s.BgMode == "wallpaper" ? "Your Windows wallpaper" : Ui.BgNames[Ui.Clamp(s.BgColour, Ui.BgNames.Length)];
-            p.Children.Add(Tagged(Ui.Row("Background", "A colour, your Windows wallpaper or one of your photos", bg + " ›", () => Host.Go(new BackgroundView())), "bg"));
-            p.Children.Add(Tagged(Ui.Choice("Accent colour", "The glow and highlights", Ui.AccentNames, s.Accent, v =>
+            p.Children.Add(Ui.Segments(new[] { "Colour", "Picture" }, s.BgMode == "colour" ? 0 : 1, i =>
             {
-                s.Accent = v;
+                bgTab = i;
+                Host.Refresh("seg:" + i);
+            }, "seg:"));
+            // The segment shows which is in use (the tick); bgTab is just which half you're looking at.
+            if (bgTab == 0) BackgroundColours(p, this);
+            else BackgroundPictures(p);
+
+            p.Children.Add(Ui.Section("Accent colour"));
+            AccentSwatches(p, this);
+
+            p.Children.Add(Ui.Section("Top of the home screen"));
+            p.Children.Add(Tagged(Ui.Toggle("Show the logo", "Next to the clock", s.ShowLogo, v => { s.ShowLogo = v; Settings.Save(); }), "logo"));
+            p.Children.Add(Tagged(Ui.Toggle("Show the Desktop button", "You can still get to the desktop with the Windows key", s.ShowDesktopButton, v => { s.ShowDesktopButton = v; Settings.Save(); }), "showdesktop"));
+            p.Children.Add(Tagged(Ui.Toggle("Show the App Selection button", "App Selection is also in Settings › Home screen", s.ShowAppsButton, v => { s.ShowAppsButton = v; Settings.Save(); }), "showapps"));
+
+            p.Children.Add(Ui.Section("Home screen rows"));
+            p.Children.Add(Tagged(Ui.Toggle("Show Recently used", "A row of the apps you opened last, above Your apps", s.ShowRecent, v =>
+            {
+                s.ShowRecent = v;
                 Settings.Save();
-                Host.Refresh();
-            }), "accent"));
+                Host.Refresh("recent");   // shows or hides "How many"
+            }), "recent"));
+            if (s.ShowRecent)
+            {
+                int[] counts = { 4, 6, 8 };
+                p.Children.Add(Tagged(Ui.Choice("How many", "Apps already on your home screen are left out", new[] { "4", "6", "8" },
+                    Math.Max(0, Array.IndexOf(counts, s.RecentCount)), v =>
+                    {
+                        s.RecentCount = counts[v];
+                        Settings.Save();
+                    }), "recentcount"));
+            }
+
             p.Children.Add(Ui.Section("Clock"));
             ClockRows(p, this);
+        }
+
+        /// <summary>The seven background colours, your own colour if you've made one, and + to make one.</summary>
+        public static void BackgroundColours(Panel p, View view)
+        {
+            var s = Settings.Current;
+            var row = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+            bool usingColour = s.BgMode == "colour";
+            for (int i = 0; i < Ui.BgColors.Length; i++)
+            {
+                int idx = i;
+                row.Children.Add(Ui.Swatch(Ui.B(Ui.C(Ui.BgColors[i])), usingColour && s.BgColour == i, false, Ui.BgNames[i], () =>
+                {
+                    s.BgMode = "colour";
+                    s.BgColour = idx;
+                    Settings.Save();
+                    view.Host.ApplyBackground();
+                    view.Host.Refresh();
+                }, "bg:" + i));
+            }
+            if (s.BgOwn >= 0)
+            {
+                row.Children.Add(Ui.Swatch(Ui.B(Ui.C((uint)s.BgOwn)), usingColour && s.BgColour == Ui.BgColors.Length, false, "Your own colour", () =>
+                {
+                    s.BgMode = "colour";
+                    s.BgColour = Ui.BgColors.Length;
+                    Settings.Save();
+                    view.Host.ApplyBackground();
+                    view.Host.Refresh();
+                }, "bg:own"));
+            }
+            row.Children.Add(Ui.RainbowSwatch(false, "Make your own background colour", () => view.Host.Go(new ColorPickerView(true)), "bg:make"));
+            p.Children.Add(row);
+            var cap = Ui.T((usingColour ? Ui.BgName + " background" : "Choose a colour (a picture is in use now)") + " · + makes your own colour", 13, Ui.Label);
+            cap.Margin = new Thickness(2, 8, 0, 0);
+            p.Children.Add(cap);
+        }
+
+        /// <summary>Your Windows wallpaper and your photos as small swatches, a Browse button, and how the picture sits.</summary>
+        void BackgroundPictures(Panel p)
+        {
+            var s = Settings.Current;
+            var row = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+            string wp = WindowsIntegration.WallpaperPath();
+            if (wp != null)
+            {
+                row.Children.Add(Ui.Swatch(Ui.ArtBrush("wp", wp, 240), s.BgMode == "wallpaper", false, "Your Windows wallpaper", () =>
+                {
+                    s.BgMode = "wallpaper";
+                    ApplyPicture();
+                }, "pic:wallpaper", 112, 63));
+            }
+            foreach (string ph in s.Photos.Where(System.IO.File.Exists).ToList())
+            {
+                string path = ph;
+                var sw = Ui.Swatch(Ui.ArtBrush(path, path, 240), s.BgMode == "photo" && s.BgPhoto == path, false, "Your photo", () =>
+                {
+                    s.BgMode = "photo";
+                    s.BgPhoto = path;
+                    ApplyPicture();
+                }, "pic:" + path, 112, 63);
+                sw.MenuRequested += () => Host.ShowMenu("This photo", null, new List<(string, Action)>
+                {
+                    ("Remove it from SimpleLauncher", () =>
+                    {
+                        s.Photos.Remove(path);
+                        if (s.BgPhoto == path && s.BgMode == "photo") s.BgMode = "colour";
+                        try { System.IO.File.Delete(path); } catch { }
+                        ApplyPicture();
+                    }),
+                    ("Cancel", null)
+                });
+                row.Children.Add(sw);
+            }
+            var browse = Ui.Pill("Browse this PC…", AddPhoto, false, 14);
+            browse.Tag = "pic:browse";
+            browse.VerticalAlignment = VerticalAlignment.Center;
+            browse.Margin = new Thickness(6, 0, 0, 0);
+            row.Children.Add(browse);
+            p.Children.Add(row);
+            string cap = s.BgMode == "colour" ? (wp == null && s.Photos.Count == 0 ? "No pictures yet: browse for a photo" : "Choose a picture (a colour is in use now)")
+                : Ui.BgName + " · Menu or right-click a photo to remove it";
+            var c = Ui.T(cap, 13, Ui.Label);
+            c.Margin = new Thickness(2, 8, 0, 6);
+            p.Children.Add(c);
+            if (s.BgMode != "colour")
+            {
+                p.Children.Add(Tagged(Ui.Choice("Darken the picture", "Keeps the clock and app names easy to read", Ui.DimNames, s.Dim, v =>
+                {
+                    s.Dim = v;
+                    Settings.Save();
+                    Host.ApplyBackground();
+                }), "dim"));
+                p.Children.Add(Tagged(Ui.Choice("Fit", "For pictures that aren't the same shape as your screen", Ui.FitNames, s.Fit, v =>
+                {
+                    s.Fit = v;
+                    Settings.Save();
+                    Host.ApplyBackground();
+                }), "fit"));
+            }
+        }
+
+        void ApplyPicture()
+        {
+            Settings.Save();
+            Host.ApplyBackground();
+            Host.Refresh();
+        }
+
+        void AddPhoto()
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Choose a photo for your background",
+                Filter = "Photos|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff|All files|*.*",
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
+            };
+            if (dlg.ShowDialog(Host) != true) return;
+            try
+            {
+                var s = Settings.Current;
+                string copy = System.IO.Path.Combine(Settings.BackgroundFolder, Net.Hash(dlg.FileName + DateTime.Now.Ticks) + System.IO.Path.GetExtension(dlg.FileName));
+                System.IO.File.Copy(dlg.FileName, copy, true);
+                s.Photos.Add(copy);
+                s.BgMode = "photo";
+                s.BgPhoto = copy;
+                ApplyPicture();
+            }
+            catch
+            {
+                Host.Toast("Couldn't use that photo");
+            }
+        }
+
+        /// <summary>The five accent colours, your own if you've made one, and the rainbow to make one.</summary>
+        public static void AccentSwatches(Panel p, View view)
+        {
+            var s = Settings.Current;
+            var row = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+            for (int i = 0; i < Ui.AccentColors.Length; i++)
+            {
+                int idx = i;
+                row.Children.Add(Ui.Swatch(Ui.B(Ui.C(Ui.AccentColors[i])), s.Accent == i, true, Ui.AccentNames[i], () =>
+                {
+                    s.Accent = idx;
+                    Settings.Save();
+                    view.Host.Refresh();
+                }, "accent:" + i, 36));
+            }
+            if (s.AccentOwn >= 0)
+            {
+                row.Children.Add(Ui.Swatch(Ui.B(Ui.C((uint)s.AccentOwn)), s.Accent == Ui.AccentColors.Length, true, "Your own colour", () =>
+                {
+                    s.Accent = Ui.AccentColors.Length;
+                    Settings.Save();
+                    view.Host.Refresh();
+                }, "accent:own", 36));
+            }
+            row.Children.Add(Ui.RainbowSwatch(true, "Make your own accent colour", () => view.Host.Go(new ColorPickerView(false)), "accent:make", 36));
+            p.Children.Add(row);
+            var cap = Ui.T(Ui.AccentName + " · the glow and highlights · the rainbow makes your own", 13, Ui.Label);
+            cap.Margin = new Thickness(2, 8, 0, 0);
+            p.Children.Add(cap);
         }
 
         // ------------------------------------------------------------------ Windows
@@ -426,6 +620,28 @@ namespace SimpleLauncherHTPC
             note.Margin = new Thickness(4, 4, 0, 6);
             p.Children.Add(note);
 
+            p.Children.Add(Ui.Section("Pictures and updates"));
+            int saved = Settings.Current.Photos.Count;
+            p.Children.Add(Tagged(Ui.Row("Clear saved photos",
+                saved == 0 ? "No photos saved" : "Removes the " + (saved == 1 ? "photo" : saved + " photos") + " you added as backgrounds. The originals on your PC aren't touched.",
+                saved == 0 ? null : "Clear ›", saved == 0 ? (Action)null : () =>
+                Host.Confirm("Clear saved photos?", "SimpleLauncher forgets the photos you've added. If one is your background, it goes back to a colour.", "Clear", () =>
+                {
+                    var s = Settings.Current;
+                    foreach (string f in s.Photos.ToList())
+                    {
+                        try { System.IO.File.Delete(f); } catch { }
+                    }
+                    s.Photos.Clear();
+                    if (s.BgMode == "photo") s.BgMode = "colour";
+                    s.BgPhoto = null;
+                    Settings.Save();
+                    Host.ApplyBackground();
+                    Host.Toast("Saved photos cleared");
+                    Host.Refresh();
+                })), "clearphotos"));
+            p.Children.Add(Tagged(Ui.Row("Show what's new", "What changed in " + WhatsNewView.VersionLabel, "Show ›", () => Host.Go(new WhatsNewView())), "whatsnew"));
+
             p.Children.Add(Ui.Section("Start again"));
             p.Children.Add(Tagged(Ui.Row("Run setup again", "Go through first-time setup with your current choices", "Start ›", () => Host.Replace(new SetupView())), "setup"));
             p.Children.Add(Tagged(Ui.Row("Reset SimpleLauncher", "Forgets your apps, artwork, look and sign-ins, then starts setup", "Reset ›", () =>
@@ -447,7 +663,9 @@ namespace SimpleLauncherHTPC
         {
             p.Children.Add(Ui.Section("SimpleLauncher", 4));
             p.Children.Add(Tagged(Ui.Row("Version", "A product of Cherry Universe", BuildInfo.Release + " (build " + BuildInfo.BuildTag + ")", null), "version"));
-            p.Children.Add(Tagged(Ui.Row("Software update", "Checks GitHub for a newer SimpleLauncher for Windows", "Check now ›", () => Updater.CheckAndOffer(Host, true)), "update"));
+            p.Children.Add(Tagged(Ui.Row("Software update",
+                Updater.UpdateKnown ? "Build " + Settings.Current.KnownUpdate + " is ready to install" : "Checks GitHub for a newer SimpleLauncher for Windows",
+                Updater.UpdateKnown ? "● Update ›" : "Open ›", () => Host.Go(new UpdateView(false))), "update"));
             p.Children.Add(Tagged(Ui.Row("Report a problem or suggest something", "github.com/" + BuildInfo.Repo, "Open ›", () => WindowsIntegration.OpenUrl("https://github.com/" + BuildInfo.Repo + "/issues")), "issues"));
             p.Children.Add(Ui.Section("This PC"));
             p.Children.Add(Tagged(Ui.Row("Windows", Environment.MachineName, WindowsIntegration.WindowsName() + " (build " + Environment.OSVersion.Version.Build + ")", null), "windows"));

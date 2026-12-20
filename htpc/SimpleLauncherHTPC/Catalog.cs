@@ -94,7 +94,12 @@ namespace SimpleLauncherHTPC
             return list.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
-        public static IEnumerable<AppEntry> All() => Settings.Current.Known.Concat(Settings.Current.CustomApps);
+        /// <summary>Launcher Updater: SimpleLauncher's own tile for checking for updates. Always in App Selection.</summary>
+        public const string UpdaterId = "simplelauncher:updater";
+
+        public static readonly AppEntry Updater = new AppEntry { Id = UpdaterId, Name = "Launcher Updater", Kind = "updater", Target = "" };
+
+        public static IEnumerable<AppEntry> All() => Settings.Current.Known.Concat(Settings.Current.CustomApps).Append(Updater);
 
         public static AppEntry Find(string id) => All().FirstOrDefault(a => a.Id == id);
 

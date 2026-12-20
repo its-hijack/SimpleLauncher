@@ -134,7 +134,7 @@ namespace SimpleLauncherHTPC
             opts.Add((i >= 0 ? "Remove from the home screen" : "Add to the home screen", () => Toggle(a)));
             if (i > 0) opts.Add(("Move earlier", () => Move(a.Id, -1)));
             if (i >= 0 && i < s.Home.Count - 1) opts.Add(("Move later", () => Move(a.Id, 1)));
-            opts.Add(("Change its artwork or name", () => Host.Go(new AddAppView(a))));
+            if (a.Id != Catalog.UpdaterId) opts.Add(("Change its artwork or name", () => Host.Go(new AddAppView(a))));
             if (a.Custom)
             {
                 opts.Add(("Delete this app from SimpleLauncher", () => Host.Confirm("Delete " + s.NameOf(a) + "?",

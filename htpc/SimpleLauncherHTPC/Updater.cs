@@ -23,14 +23,18 @@ namespace SimpleLauncherHTPC
             public string Build;
             public string Url;
             public string Notes;
+            public string Date;
         }
+
+        /// <summary>The newest Windows release, and the one for the build on this PC (for its notes).</summary>
+        public static Release LastLatest, LastCurrent;
 
         public static async Task<Release> Latest()
         {
             string json = await Net.GetString("https://api.github.com/repos/" + BuildInfo.Repo + "/releases?per_page=30");
             using (var doc = JsonDocument.Parse(json))
             {
-                Release best = null;
+                Release best = null, mine = null;
                 foreach (var r in doc.RootElement.EnumerateArray())
                 {
                     string tag = r.GetProperty("tag_name").GetString() ?? "";
@@ -48,12 +52,79 @@ namespace SimpleLauncherHTPC
                         Tag = tag,
                         Build = tag.Substring(BuildInfo.TagPrefix.Length),
                         Url = url,
-                        Notes = r.TryGetProperty("body", out var b) ? b.GetString() : null
+                        Notes = r.TryGetProperty("body", out var b) ? b.GetString() : null,
+                        Date = r.TryGetProperty("published_at", out var p) && p.ValueKind == JsonValueKind.String ? NiceDate(p.GetString()) : null
                     };
                     if (best == null || Compare(rel.Build, best.Build) > 0) best = rel;
+                    if (rel.Build == BuildInfo.BuildTag) mine = rel;
                 }
+                LastLatest = best;
+                LastCurrent = mine;
+                Remember(best);
                 return best;
             }
+        }
+
+        static string NiceDate(string iso)
+        {
+            return DateTime.TryParse(iso, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var d)
+                ? d.ToString("d MMM yyyy", new System.Globalization.CultureInfo("en-GB")) : null;
+        }
+
+        /// <summary>Keeps note of a newer build, for the green dots.</summary>
+        static void Remember(Release best)
+        {
+            var s = Settings.Current;
+            s.KnownUpdate = best != null && Compare(best.Build, BuildInfo.BuildTag) > 0 ? best.Build : null;
+            s.LastCheck = DateTime.Now;
+            Settings.Save();
+        }
+
+        /// <summary>A newer build is out (and you want to hear about it): the green dots show.</summary>
+        public static bool UpdateKnown
+        {
+            get
+            {
+                var s = Settings.Current;
+                return s.AutoUpdate && !string.IsNullOrEmpty(s.KnownUpdate) && Compare(s.KnownUpdate, BuildInfo.BuildTag) > 0;
+            }
+        }
+
+        /// <summary>Now and then (every six hours at most), quietly looks for a newer build.</summary>
+        public static async void AutoCheck(Action whenDone)
+        {
+            var s = Settings.Current;
+            if (!s.AutoUpdate || (DateTime.Now - s.LastCheck).TotalHours < 6) return;
+            s.LastCheck = DateTime.Now;   // don't ask again straight away, even if this one fails
+            try
+            {
+                bool before = UpdateKnown;
+                await Latest();
+                if (UpdateKnown != before) whenDone?.Invoke();
+            }
+            catch
+            {
+            }
+        }
+
+        /// <summary>Release notes as plain text: no markdown marks, links or GitHub's footer.</summary>
+        public static string TidyNotes(string body)
+        {
+            if (string.IsNullOrWhiteSpace(body)) return null;
+            var out_ = new System.Text.StringBuilder();
+            foreach (string raw in body.Replace("\r", "").Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("---")) break;   // below the line: how to install, not what changed
+                if (line.Length == 0 || line.Contains("Full Changelog") || line.StartsWith("<!--")) continue;
+                line = System.Text.RegularExpressions.Regex.Replace(line, @"^#+\s*", "");
+                line = System.Text.RegularExpressions.Regex.Replace(line, @"^[*-]\s+", "• ");
+                line = System.Text.RegularExpressions.Regex.Replace(line, @"\[([^\]]+)\]\([^)]+\)", "$1");
+                line = line.Replace("**", "").Replace("`", "");
+                if (out_.Length > 0) out_.Append('\n');
+                out_.Append(line);
+            }
+            return out_.Length > 0 ? out_.ToString() : null;
         }
 
         /// <summary>Builds look like DDMMYY-major.minor. Newer date first, then the bigger build number.</summary>
@@ -76,33 +147,10 @@ namespace SimpleLauncherHTPC
             return c != 0 ? c : x.v.CompareTo(y.v);
         }
 
-        public static async void CheckAndOffer(MainWindow host, bool userAsked)
-        {
-            if (userAsked) host.Toast("Checking for updates…");
-            Release r;
-            try
-            {
-                r = await Latest();
-            }
-            catch
-            {
-                if (userAsked) host.ShowMenu("Couldn't check for updates", "Check the PC's internet connection and try again. If it keeps failing, please leave a bug report on GitHub.", new[] { ("OK", (Action)null) });
-                return;
-            }
-            if (r == null || Compare(r.Build, BuildInfo.BuildTag) <= 0)
-            {
-                if (userAsked) host.ShowMenu("You're up to date", "SimpleLauncher " + BuildInfo.Release + " (build " + BuildInfo.BuildTag + ") is the newest version for Windows.", new[] { ("OK", (Action)null) });
-                return;
-            }
-            host.ShowMenu("Update available", "Build " + r.Build + " is ready (you have " + BuildInfo.BuildTag + "). SimpleLauncher closes while it installs, then opens again.",
-                new[]
-                {
-                    ("Download and install", (Action)(() => Install(host, r))),
-                    ("Not now", (Action)null)
-                });
-        }
+        /// <summary>Opens the Software update screen, which checks straight away.</summary>
+        public static void CheckAndOffer(MainWindow host, bool userAsked) => host.Go(new UpdateView(false));
 
-        static async void Install(MainWindow host, Release r)
+        public static async void Install(MainWindow host, Release r)
         {
             var sp = new StackPanel();
             sp.Children.Add(Ui.T("Downloading build " + r.Build, 22, Colors.White, FontWeights.Medium));

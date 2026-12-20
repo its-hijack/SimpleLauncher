@@ -116,6 +116,8 @@ namespace SimpleLauncherHTPC
             {
                 desktopMode = false;
                 pad.Active = true;
+                // Back from an app: the Recently used row may have changed.
+                if (Current is HomeView && !OverlayOpen && Settings.Current.ShowRecent) Refresh();
             };
             Deactivated += (s, e) => pad.Active = false;
 
@@ -133,7 +135,12 @@ namespace SimpleLauncherHTPC
 
             Loaded += (s, e) =>
             {
-                if (Settings.Current.SetupDone) Replace(new HomeView());
+                if (Settings.Current.SetupDone)
+                {
+                    Replace(new HomeView());
+                    // Just updated to a new build: say what's new, once.
+                    if (WhatsNewView.Due) Go(new WhatsNewView());
+                }
                 else Replace(new SetupView());
                 StartupWork();
             };
@@ -201,7 +208,7 @@ namespace SimpleLauncherHTPC
         public void ApplyBackground()
         {
             var s = Settings.Current;
-            Background = Ui.B(Ui.C(Ui.BgColors[Ui.Clamp(s.BgColour, Ui.BgColors.Length)]));
+            Background = Ui.B(Ui.BgColour);
             string path = s.BgMode == "photo" ? s.BgPhoto : s.BgMode == "wallpaper" ? WindowsIntegration.WallpaperPath() : null;
             var bmp = path != null ? Ui.Bitmap(path, 2560) : null;
             photo.Source = bmp;
@@ -365,23 +372,32 @@ namespace SimpleLauncherHTPC
                 case Key.Left:
                 case Key.Right:
                     if (inText) return;
+                    if (focused is Clickable sl && sl.Steer != null && sl.Steer(e.Key == Key.Left ? FocusNavigationDirection.Left : FocusNavigationDirection.Right))
+                    {
+                        e.Handled = true;
+                        return;
+                    }
                     if (focused is Clickable c && c.Adjust != null && c.Adjust(e.Key == Key.Left ? -1 : 1))
                     {
                         e.Handled = true;
                         return;
                     }
                     e.Handled = true;
-                    Navigate(e.Key == Key.Left ? FocusNavigationDirection.Left : FocusNavigationDirection.Right);
+                    Navigate(e.Key == Key.Left ? FocusNavigationDirection.Left : FocusNavigationDirection.Right, true);
                     return;
                 case Key.Up:
                 case Key.Down:
                     e.Handled = true;
-                    Navigate(e.Key == Key.Up ? FocusNavigationDirection.Up : FocusNavigationDirection.Down);
+                    if (focused is Clickable su && su.Steer != null && su.Steer(e.Key == Key.Up ? FocusNavigationDirection.Up : FocusNavigationDirection.Down)) return;
+                    Navigate(e.Key == Key.Up ? FocusNavigationDirection.Up : FocusNavigationDirection.Down, true);
                     return;
             }
         }
 
-        public void Navigate(FocusNavigationDirection dir)
+        public void Navigate(FocusNavigationDirection dir) => Navigate(dir, false);
+
+        /// <summary>fromKeys: the keyboard handler has already offered the press to Steer.</summary>
+        void Navigate(FocusNavigationDirection dir, bool fromKeys)
         {
             var focused = Keyboard.FocusedElement as UIElement;
             DependencyObject scope = OverlayOpen ? (DependencyObject)overlay : stage;
@@ -391,6 +407,7 @@ namespace SimpleLauncherHTPC
                 else FocusFirst();
                 return;
             }
+            if (focused is Clickable st && st.Steer != null && !fromKeys && st.Steer(dir)) return;
             if (focused is Clickable cl && (dir == FocusNavigationDirection.Left || dir == FocusNavigationDirection.Right) && cl.Adjust != null)
             {
                 if (cl.Adjust(dir == FocusNavigationDirection.Left ? -1 : 1)) return;
@@ -502,6 +519,16 @@ namespace SimpleLauncherHTPC
 
         public void Launch(AppEntry a)
         {
+            if (a != null && a.Id == Catalog.UpdaterId)
+            {
+                Go(new UpdateView(true));
+                return;
+            }
+            if (a != null)
+            {
+                Settings.Current.Remember(a.Id);
+                Settings.Save();
+            }
             launchedAt = DateTime.Now;
             string name = Settings.Current.NameOf(a);
             if (Catalog.Launch(a)) Toast("Opening " + name + "…");

@@ -13,8 +13,9 @@ namespace SimpleLauncherHTPC
     public class HomeView : View
     {
         static readonly CultureInfo UK = new CultureInfo("en-GB");
-        static readonly int[] GridTile = { 120, 144, 168, 196, 228 };
-        static readonly int[] RowTile = { 150, 180, 208, 244, 280 };
+        // 15 app sizes, from tiny to huge. Steps 6-10 are the five sizes from before V1.2.
+        static readonly int[] GridTile = { 54, 66, 78, 92, 106, 120, 144, 168, 196, 228, 280, 350, 440, 540, 660 };
+        static readonly int[] RowTile = { 68, 82, 98, 114, 132, 150, 180, 208, 244, 280, 340, 420, 520, 620, 740 };
         static readonly int[] GridCard = { 160, 188, 214, 250, 290 };
         static readonly int[] RowCard = { 200, 230, 260, 300, 340 };
 
@@ -34,8 +35,8 @@ namespace SimpleLauncherHTPC
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            left.Children.Add(Ui.Logo(56));
-            var times = new StackPanel { Margin = new Thickness(22, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            if (s.ShowLogo) left.Children.Add(Ui.Logo(56));
+            var times = new StackPanel { Margin = new Thickness(s.ShowLogo ? 22 : 0, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             clock = Ui.T("", 44, Colors.White, FontWeights.Light);
             ampm = Ui.T("", 18, Colors.White, FontWeights.Light);
             ampm.Margin = new Thickness(6, 0, 0, 5);
@@ -51,9 +52,11 @@ namespace SimpleLauncherHTPC
             UpdateClock();
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            AddButton(buttons, Ui.Pill("Desktop", () => Host.ShowDesktop()), "btn:desktop");
-            AddButton(buttons, Ui.Pill("App Selection", () => Host.Go(new AppSelectionView())), "btn:apps");
-            AddButton(buttons, Ui.Pill("Settings", () => Host.Go(new SettingsView())), "btn:settings");
+            if (s.ShowDesktopButton) AddButton(buttons, Ui.Pill("Desktop", () => Host.ShowDesktop()), "btn:desktop");
+            if (s.ShowAppsButton) AddButton(buttons, Ui.Pill("App Selection", () => Host.Go(new AppSelectionView())), "btn:apps");
+            var settingsButton = Ui.Pill("Settings", () => Host.Go(new SettingsView()));
+            if (Updater.UpdateKnown) Ui.AddDot(settingsButton);   // a new build is out
+            AddButton(buttons, settingsButton, "btn:settings");
             if (s.PowerSleep || s.PowerRestart || s.PowerShutDown)
             {
                 AddButton(buttons, Ui.IconPill(Ui.PowerIcon, "Power", PowerMenu), "btn:power");
@@ -72,16 +75,23 @@ namespace SimpleLauncherHTPC
             // Body
             var body = new StackPanel { Margin = new Thickness(0, 34, 0, 0) };
             var apps = Catalog.HomeApps();
-            int size = Ui.Clamp(s.AppSize, 5);
+            int size = s.Scale;
             var watch = s.ContinueWatching ? WatchingSection(s.Grid) : null;
+            var recent = RecentSection(apps, s.Grid, size);
             if (s.Grid)
             {
                 if (watch != null) body.Children.Add(watch);
-                body.Children.Add(AppsSection(apps, true, size, watch != null));
+                if (recent != null)
+                {
+                    if (watch != null) recent.Margin = new Thickness(0, 26, 0, 0);
+                    body.Children.Add(recent);
+                }
+                body.Children.Add(AppsSection(apps, true, size, watch != null || recent != null));
             }
             else
             {
-                body.Children.Add(AppsSection(apps, false, size, false));
+                if (recent != null) body.Children.Add(recent);
+                body.Children.Add(AppsSection(apps, false, size, recent != null));
                 if (watch != null)
                 {
                     watch.Margin = new Thickness(0, 26, 0, 0);
@@ -105,6 +115,48 @@ namespace SimpleLauncherHTPC
                 var first = Catalog.HomeApps().FirstOrDefault();
                 return first != null ? MainWindow.FindTag(this, "app:" + first.Id) : null;
             }
+        }
+
+        // ------------------------------------------------------------------ Recently used
+
+        /// <summary>
+        /// The Recently used row (Settings › Customisation, off unless switched on): the apps you opened last,
+        /// newest first, leaving out the ones already on the home screen. Null when it's off or empty.
+        /// </summary>
+        FrameworkElement RecentSection(List<AppEntry> home, bool grid, int size)
+        {
+            var s = Settings.Current;
+            if (!s.ShowRecent) return null;
+            var homeIds = new HashSet<string>(home.Select(a => a.Id));
+            var list = s.Recent.Where(id => !homeIds.Contains(id) && id != Catalog.UpdaterId)
+                .Select(Catalog.Find).Where(a => a != null).Take(s.RecentCount).ToList();
+            if (list.Count == 0) return null;
+            // A little smaller than your apps.
+            int small = Math.Max(0, size - 2);
+            double w = grid ? GridTile[small] : RowTile[small];
+            double h = Math.Round(w * 9 / 16);
+            var sec = new StackPanel();
+            sec.Children.Add(Ui.Section("Recently used", 0));
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+            foreach (var a in list)
+            {
+                var app = a;
+                var t = Ui.Tile(app, w, h, () => Host.Launch(app), null);
+                Ui.TileOf(t).Tag = "recent:" + app.Id;
+                t.Margin = new Thickness(0, 0, 24, 0);
+                row.Children.Add(t);
+            }
+            sec.Children.Add(Ui.Scroll(row, true));
+            if (grid)
+            {
+                // Line up with the centred grid of apps underneath.
+                double gw = GridTile[size];
+                int across = Math.Max(1, Math.Min((int)Math.Floor((1168 + 32) / (gw + 32) + 0.001), Math.Max(1, home.Count)));
+                sec.Width = Math.Max(across * gw + (across - 1) * 32, Math.Min(1168, list.Count * (w + 24)));
+                sec.HorizontalAlignment = HorizontalAlignment.Center;
+            }
+            sec.Margin = new Thickness(0, 0, 0, 0);
+            return sec;
         }
 
         // ------------------------------------------------------------------ apps
@@ -158,7 +210,7 @@ namespace SimpleLauncherHTPC
             bool grid = Settings.Current.Grid;
             if (i > 0) opts.Add((grid ? "Move earlier" : "Move left", () => MoveApp(a.Id, -1)));
             if (i >= 0 && i < ids.Count - 1) opts.Add((grid ? "Move later" : "Move right", () => MoveApp(a.Id, 1)));
-            opts.Add(("Change its artwork or name", () => Host.Go(new AddAppView(a))));
+            if (a.Id != Catalog.UpdaterId) opts.Add(("Change its artwork or name", () => Host.Go(new AddAppView(a))));
             opts.Add(("Remove from the home screen", () =>
             {
                 ids.Remove(a.Id);
@@ -271,6 +323,11 @@ namespace SimpleLauncherHTPC
             tick.Tick += (s, e) => UpdateClock();
             tick.Start();
             LoadExtras();
+            // Now and then, quietly look for a newer build (the green dots).
+            Updater.AutoCheck(() =>
+            {
+                if (Host?.Current == this && !Host.OverlayOpen) Host.Refresh();
+            });
         }
 
         public override void Hidden()

@@ -10,7 +10,10 @@ using Microsoft.Win32;
 
 namespace SimpleLauncherHTPC
 {
-    /// <summary>First-time setup: Welcome, Your apps, Background, Layout clock and date, All set.</summary>
+    /// <summary>
+    /// First-time setup: Welcome, Make it yours (background), Layout clock and date, Your apps, All set.
+    /// The look comes before Your apps, so the apps you pick already show in your colours.
+    /// </summary>
     public class SetupView : View
     {
         const int Steps = 5;
@@ -26,9 +29,9 @@ namespace SimpleLauncherHTPC
             switch (step)
             {
                 case 0: Welcome(); break;
-                case 1: Apps(); break;
-                case 2: Background(); break;
-                case 3: LayoutClock(); break;
+                case 1: Background(); break;
+                case 2: LayoutClock(); break;
+                case 3: Apps(); break;
                 default: Done(); break;
             }
         }
@@ -47,8 +50,8 @@ namespace SimpleLauncherHTPC
         void GoTo(int s)
         {
             step = s;
-            if (s == 1) Catalog.PickSuggested();
-            Host.Refresh(s == 1 ? FirstLeftTag() : "next");
+            if (s == AppsStep) Catalog.PickSuggested();
+            Host.Refresh(s == AppsStep ? FirstLeftTag() : "next");
         }
 
         string FirstLeftTag()
@@ -109,18 +112,18 @@ namespace SimpleLauncherHTPC
             page.Children.Add(g);
         }
 
-        public override IInputElement FirstFocus => MainWindow.FindTag(this, step == 1 ? FirstLeftTag() : "next");
+        const int AppsStep = 3;
+
+        public override IInputElement FirstFocus => MainWindow.FindTag(this, step == AppsStep ? FirstLeftTag() : "next");
 
         // ------------------------------------------------------------------ 1 · Welcome
 
         void Welcome()
         {
-            Children.Add(new Border
-            {
-                Background = new RadialGradientBrush(Ui.A(0x2F8CFF, 0.22), Ui.A(0x0C0F15, 0)) { RadiusX = 0.6, RadiusY = 0.55, Center = new Point(0.5, 0.46), GradientOrigin = new Point(0.5, 0.46) }
-            });
+            // The background drifts slowly through the background colours.
+            Children.Add(WhatsNewView.Drift());
             var col = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 40) };
-            var logo = Ui.Logo(120);
+            var logo = Ui.Logo(170);
             var title = Ui.T("Welcome to SimpleLauncher", 46, Colors.White, FontWeights.Medium);
             title.HorizontalAlignment = HorizontalAlignment.Center;
             title.Margin = new Thickness(0, 24, 0, 0);
@@ -137,7 +140,7 @@ namespace SimpleLauncherHTPC
             col.Children.Add(sub);
             Children.Add(col);
 
-            var start = Ui.Pill("Get started", () => GoTo(1), true, 17);
+            var start = Ui.Pill("Get started", () => GoTo(1), true, 17);   // Make it yours
             start.Tag = "next";
             start.Padding = new Thickness(40, 14, 40, 15);
             start.CornerRadius = new CornerRadius(26);
@@ -183,7 +186,7 @@ namespace SimpleLauncherHTPC
         void Apps()
         {
             var page = Frame("Your apps", "Select apps on the left to add them to your home screen. They line up on the right in the order you choose them.");
-            Buttons(page, "Next", () => GoTo(2));
+            Buttons(page, "Next", () => GoTo(4));
             var s = Settings.Current;
 
             var cols = new Grid();
@@ -292,8 +295,8 @@ namespace SimpleLauncherHTPC
 
         void Background()
         {
-            var page = Frame("Background", "Choose a colour theme, or use a picture: your Windows wallpaper or one of your photos.");
-            Buttons(page, "Next", () => GoTo(3));
+            var page = Frame("Make it yours", "Start with the background: a colour, your Windows wallpaper or one of your photos. Your apps will show in your chosen look.");
+            Buttons(page, "Next", () => GoTo(2));
             var s = Settings.Current;
             var body = new StackPanel();
 
@@ -322,7 +325,7 @@ namespace SimpleLauncherHTPC
             var grid = new WrapPanel();
             if (!pictures)
             {
-                body.Children.Add(Ui.Section("Colours · " + Ui.BgNames[Ui.Clamp(s.BgColour, Ui.BgNames.Length)], 0));
+                body.Children.Add(Ui.Section("Colours · " + Ui.BgName, 0));
                 for (int i = 0; i < Ui.BgColors.Length; i++)
                 {
                     int idx = i;
@@ -332,6 +335,15 @@ namespace SimpleLauncherHTPC
                         s.BgColour = idx;
                     }));
                 }
+                if (s.BgOwn >= 0)
+                {
+                    grid.Children.Add(Picture("Your own colour", Ui.B(Ui.C((uint)s.BgOwn)), s.BgMode == "colour" && s.BgColour == Ui.BgColors.Length, w, h, "colour:own", false, () =>
+                    {
+                        s.BgMode = "colour";
+                        s.BgColour = Ui.BgColors.Length;
+                    }));
+                }
+                grid.Children.Add(Picture("Your own…", Ui.Spectrum(30), false, w, h, "colour:make", false, () => Host.Go(new ColorPickerView(true)), false, true));
             }
             else
             {
@@ -396,7 +408,8 @@ namespace SimpleLauncherHTPC
             return c;
         }
 
-        FrameworkElement Picture(string label, Brush fill, bool on, double w, double h, string tag, bool photo, Action pick, bool browse = false)
+        /// <param name="opens">Opens another screen (the colour spectrum) instead of choosing straight away.</param>
+        FrameworkElement Picture(string label, Brush fill, bool on, double w, double h, string tag, bool photo, Action pick, bool browse = false, bool opens = false)
         {
             var inner = new Grid { ClipToBounds = true };
             if (browse)
@@ -409,6 +422,14 @@ namespace SimpleLauncherHTPC
                 t.Margin = new Thickness(0, 6, 0, 0);
                 sp.Children.Add(t);
                 inner.Children.Add(sp);
+            }
+            else if (opens)
+            {
+                var plus = Ui.Icon(Ui.PlusIcon, 30, Colors.White, 3.5);
+                plus.HorizontalAlignment = HorizontalAlignment.Center;
+                plus.VerticalAlignment = VerticalAlignment.Center;
+                plus.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 1, Opacity = 0.6 };
+                inner.Children.Add(plus);
             }
             else
             {
@@ -424,6 +445,11 @@ namespace SimpleLauncherHTPC
             c.Background = fill;
             c.Clicked += () =>
             {
+                if (opens)
+                {
+                    pick();
+                    return;
+                }
                 pick();
                 Settings.Save();
                 Host.ApplyBackground();
@@ -461,8 +487,8 @@ namespace SimpleLauncherHTPC
 
         void LayoutClock()
         {
-            var page = Frame("Layout, clock and date", "How your home screen is laid out, and how the time and date look at the top.");
-            Buttons(page, "Next", () => GoTo(4));
+            var page = Frame("Layout, clock and date", "How your home screen is laid out, your accent colour, and how the time and date look at the top.");
+            Buttons(page, "Next", () => GoTo(3));
             var s = Settings.Current;
             var cols = new Grid();
             cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(560) });
@@ -472,12 +498,11 @@ namespace SimpleLauncherHTPC
             var left = new StackPanel();
             left.Children.Add(Ui.Section("Layout", 0));
             left.Children.Add(SettingsView.LayoutPictures(this));
-            var size = Ui.Steps("App size", s.AppSize, v => { s.AppSize = v; Settings.Save(); });
+            var size = Ui.Steps("App size", s.Scale, 15, Ui.AppSizeName, v => { s.Scale = v; Settings.Save(); });
             size.Tag = "size";
             left.Children.Add(size);
-            var accent = Ui.Choice("Accent colour", null, Ui.AccentNames, s.Accent, v => { s.Accent = v; Settings.Save(); Host.Refresh(); });
-            accent.Tag = "accent";
-            left.Children.Add(accent);
+            left.Children.Add(Ui.Section("Accent colour", 14));
+            SettingsView.AccentSwatches(left, this);
             cols.Children.Add(Ui.Scroll(left));
 
             var right = new StackPanel();
@@ -517,6 +542,7 @@ namespace SimpleLauncherHTPC
             Buttons(page, "Go to my home screen", () =>
             {
                 Settings.Current.SetupDone = true;
+                Settings.Current.SeenBuild = BuildInfo.BuildTag;   // What's new is for updates, not a first install
                 Settings.Save();
                 Host.Replace(new HomeView());
             });
@@ -524,13 +550,13 @@ namespace SimpleLauncherHTPC
             var col = new StackPanel { Width = 640, HorizontalAlignment = HorizontalAlignment.Left };
             var summary = new Border { Background = Ui.B(Ui.Panel), CornerRadius = new CornerRadius(12), Padding = new Thickness(18, 8, 18, 8) };
             var lines = new StackPanel();
-            string bg = s.BgMode == "photo" ? "Your photo" : s.BgMode == "wallpaper" ? "Your Windows wallpaper" : Ui.BgNames[Ui.Clamp(s.BgColour, Ui.BgNames.Length)];
+            string bg = Ui.BgName;
             var now = DateTime.Now;
             string clock = Ui.TimeText(now) + (Ui.AmPmText(now).Length > 0 ? " " + Ui.AmPmText(now) : "") + " · " + (Ui.DateText(now) ?? "no date");
             foreach (var (k, v) in new[]
             {
                 ("Your apps", s.Home.Count + (s.Home.Count == 1 ? " app" : " apps") + " on your home screen"),
-                ("Look", (s.Grid ? "Grid" : "Default") + " · " + bg + " · " + Ui.AccentNames[Ui.Clamp(s.Accent, 5)]),
+                ("Look", (s.Grid ? "Grid" : "Default") + " · " + bg + " · " + Ui.AccentName),
                 ("Clock", clock),
                 ("Getting back", "Ctrl + Alt + Home, or hold View + Menu on a controller")
             })

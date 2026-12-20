@@ -97,7 +97,7 @@ namespace SimpleLauncherHTPC
             foreach (var a in apps.ToList())
             {
                 var s = Settings.Current;
-                if (s.Art.ContainsKey(a.Id) || s.ArtTried.Contains(a.Id)) continue;
+                if (a.Id == Catalog.UpdaterId || s.Art.ContainsKey(a.Id) || s.ArtTried.Contains(a.Id)) continue;
                 s.ArtTried.Add(a.Id);
                 try
                 {
