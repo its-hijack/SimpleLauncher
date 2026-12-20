@@ -56,7 +56,6 @@ public class MainActivity extends Activity {
     private boolean car;
     /** Car grid: room kept clear on each side for the page-arrow column (6 + 7 + 60 + 7 + 6 dp, plus a little air). */
     private static final int ARROW_LANE = 92;
-    private int gridFrameWidth;   // body width the car grid was last sized for
     private boolean gridResizePending;
     private LinearLayout gridArrows;      // up / label / down, floated at the side
     private LinearLayout rowArrows;       // prev / label / next, under the row
@@ -211,7 +210,8 @@ public class MainActivity extends Activity {
 
         // Layout: Grid puts Continue Watching first and the apps in a grid underneath.
         grid = Prefs.gridLayout(this);
-        String key = car + "/" + cw + "/" + grid + "/" + Prefs.appSize(this) + "/" + Prefs.cardSize(this);
+        String key = car + "/" + cw + "/" + grid + "/" + Prefs.appSize(this) + "/" + Prefs.cardSize(this)
+                + "/" + Prefs.carSize(this) + "/" + Prefs.showRecent(this) + "/" + Prefs.recentCount(this);
         if (!key.equals(layoutKey)) {
             layoutKey = key;
             body.removeView(appsSection);
@@ -221,6 +221,7 @@ public class MainActivity extends Activity {
             // Centre the apps on screen when there's no Continue Watching row; otherwise sit near the top.
             body.setGravity(cw ? Gravity.TOP : Gravity.CENTER_VERTICAL);
             int firstTop = cw ? (grid ? 26 : 50) : (car ? 4 : 0);
+            appsTopDp = grid ? 14 : firstTop;
             setTopMargin(grid ? plexSection : appsSection, firstTop);
             setTopMargin(grid ? appsSection : plexSection, grid ? 14 : 18);
             appsGrid.setGravity(car ? Gravity.CENTER_HORIZONTAL : Gravity.LEFT);
@@ -480,46 +481,48 @@ public class MainActivity extends Activity {
         gridArrows.setLayoutParams(g);
     }
 
-    /** Shows the page arrows only when there's more than a screenful, and dims them at the ends. */
+    // ------------------------------------------------------------------ Car mode pages
+    //
+    // Car mode shows whole tiles only: each page holds as many complete tiles as fit, and the
+    // arrows move a page at a time (no half tile peeking in from the edge).
+
+    private int carPage;            // which page of apps is showing
+    private int carPages = 1;       // how many there are
+    private int carFrameW, carFrameH;   // the space the current pages were worked out for
+
+    /** Shows the page arrows only when there's more than one page, and dims them at the ends. */
     private void updateCarArrows() {
         if (gridArrows == null) return;
-        // The first render can happen before the body has a width: re-size the car grid once it does.
-        // Posted (not run inside the layout pass) and only once until it has run.
-        if (car && grid && bodyFrame != null && bodyFrame.getWidth() > 0
-                && bodyFrame.getWidth() != gridFrameWidth && !byPkg.isEmpty() && !gridResizePending) {
+        // The first render can happen before the body has a size: work the pages out again once
+        // it does (posted, not run inside the layout pass, and only once until it has run).
+        if (car && bodyFrame != null && bodyFrame.getWidth() > 0 && bodyScroll.getHeight() > 0
+                && (bodyFrame.getWidth() != carFrameW || bodyScroll.getHeight() != carFrameH)
+                && !byPkg.isEmpty() && !gridResizePending) {
             gridResizePending = true;
             root.post(() -> {
                 gridResizePending = false;
-                if (car && grid) renderApps();
+                if (car) renderApps();
             });
             return;
         }
-        if (!car) {
-            gridArrows.setVisibility(View.GONE);
-            rowArrows.setVisibility(View.GONE);
-            return;
+        boolean paged = car && carPages > 1 && appsSection.getVisibility() == View.VISIBLE;
+        gridArrows.setVisibility(paged && grid ? View.VISIBLE : View.GONE);
+        rowArrows.setVisibility(paged && !grid ? View.VISIBLE : View.GONE);
+        if (!paged) return;
+        TextView back = grid ? gridUp : rowPrev, on = grid ? gridDown : rowNext;
+        setArrowEnabled(back, carPage > 0);
+        setArrowEnabled(on, carPage < carPages - 1);
+        (grid ? gridPage : rowPage).setText(pageDots(carPage, carPages, grid));
+    }
+
+    /** "● ○ ○": which page you're on. Down the side for the grid, across for the row. */
+    private static String pageDots(int page, int pages, boolean vertical) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < pages; i++) {
+            if (i > 0) sb.append(vertical ? "\n" : " ");
+            sb.append(i == page ? "\u25CF" : "\u25CB");
         }
-        int vp = bodyScroll.getHeight(), content = body.getHeight();
-        boolean gridOverflow = grid && vp > 0 && content > vp + Ui.dp(this, 2);
-        gridArrows.setVisibility(gridOverflow ? View.VISIBLE : View.GONE);
-        if (gridOverflow) {
-            int sy = bodyScroll.getScrollY(), max = Math.max(0, content - vp);
-            setArrowEnabled(gridUp, sy > 2);
-            setArrowEnabled(gridDown, sy < max - 2);
-            int pages = Math.max(1, (int) Math.ceil(content / (float) vp));
-            gridPage.setText(Math.min(pages, Math.round(sy / (float) vp) + 1) + "/" + pages);
-        }
-        int rvp = appsScroll.getWidth(), rcontent = appsRow.getWidth();
-        boolean rowOverflow = !grid && appsSection.getVisibility() == View.VISIBLE
-                && rvp > 0 && rcontent > rvp + Ui.dp(this, 2);
-        rowArrows.setVisibility(rowOverflow ? View.VISIBLE : View.GONE);
-        if (rowOverflow) {
-            int sx = ((HorizontalScrollView) appsScroll).getScrollX(), max = Math.max(0, rcontent - rvp);
-            setArrowEnabled(rowPrev, sx > 2);
-            setArrowEnabled(rowNext, sx < max - 2);
-            int pages = Math.max(1, (int) Math.ceil(rcontent / (float) rvp));
-            rowPage.setText(Math.min(pages, Math.round(sx / (float) rvp) + 1) + "/" + pages);
-        }
+        return sb.toString();
     }
 
     private void setArrowEnabled(TextView t, boolean on) {
@@ -528,24 +531,53 @@ public class MainActivity extends Activity {
     }
 
     private void pageGrid(int dir) {
-        int step = (int) (bodyScroll.getHeight() * 0.86f);
-        if (step > 0) bodyScroll.smoothScrollBy(0, dir * step);
+        turnPage(dir);
     }
 
     private void pageRow(int dir) {
-        HorizontalScrollView hs = (HorizontalScrollView) appsScroll;
-        int step = (int) (hs.getWidth() * 0.86f);
-        if (step > 0) hs.smoothScrollBy(dir * step, 0);
+        turnPage(dir);
     }
 
-    /** Car grid: how many tiles across (2–5), from the app-size setting. */
-    private int carCols() {
-        return 5 - Math.max(0, Math.min(3, Prefs.appSize(this)));
+    private void turnPage(int dir) {
+        int next = Math.max(0, Math.min(carPages - 1, carPage + dir));
+        if (next == carPage) return;
+        carPage = next;
+        renderApps();
+        View holder = grid ? appsGrid : appsRow;
+        holder.setAlpha(0f);
+        holder.setTranslationX(dir * Ui.dp(this, grid ? 0 : 40));
+        holder.setTranslationY(dir * Ui.dp(this, grid ? 30 : 0));
+        holder.animate().alpha(1f).translationX(0).translationY(0).setDuration(220).start();
     }
 
-    /** Car tile width in dp for the classic row. */
-    private int carRowWidth() {
-        return new int[]{150, 174, 198, 226, 256}[Watching.clamp(Prefs.appSize(this))];
+    /**
+     * Car mode: the tile width, tiles across, and tiles per page for the space on screen.
+     * Returns {width dp, across, per page}.
+     */
+    private int[] carLayout() {
+        float density = getResources().getDisplayMetrics().density;
+        int fw = bodyFrame != null ? bodyFrame.getWidth() : 0;
+        int fh = bodyScroll != null ? bodyScroll.getHeight() : 0;
+        carFrameW = fw;
+        carFrameH = fh;
+        float widthDp = fw > 0 ? fw / density : getResources().getDisplayMetrics().widthPixels / density - 84;
+        float heightDp = fh > 0 ? fh / density : getResources().getDisplayMetrics().heightPixels / density - 190;
+        heightDp -= 12 + recentHeightDp();          // top padding and the Recently used row
+        int across = CarUi.across(this);
+        float labelDp = 30, rowGap = 12;
+        float ratio = Ui.TILE_H / (float) Ui.TILE_W;
+        float availW = grid ? widthDp - 2 * ARROW_LANE : widthDp - 12;
+        float availH = grid ? heightDp : heightDp - 74;   // the row has its arrows underneath
+        float w = (availW - (across - 1) * Ui.GAP) / across;
+        if (w * ratio + labelDp > availH) w = Math.max(60, (availH - labelDp) / ratio);   // big tiles: fit the height
+        int perPage;
+        if (grid) {
+            int rows = Math.max(1, (int) ((availH + rowGap) / (w * ratio + labelDp + rowGap)));
+            perPage = rows * across;
+        } else {
+            perPage = Math.max(1, Math.min(across, (int) ((availW + Ui.GAP) / (w + Ui.GAP))));
+        }
+        return new int[]{Math.max(60, (int) w), across, perPage};
     }
 
     private void setTopMargin(View v, int dp) {
@@ -583,20 +615,14 @@ public class MainActivity extends Activity {
         Object tag = focused != null && (isInside(focused, appsRow) || isInside(focused, appsGrid))
                 ? focused.getTag() : savedFocusTag;
 
-        int carAcross = 0;
+        renderRecent();
+        int carAcross = 0, perPage = 0;
         int w;
-        if (car && grid) {
-            carAcross = carCols();
-            // Size from the real width of the body (falls back to the screen less the padding
-            // before the first layout), minus the arrow lane on each side.
-            float density = getResources().getDisplayMetrics().density;
-            int frame = bodyFrame != null ? bodyFrame.getWidth() : 0;
-            gridFrameWidth = frame;
-            float widthDp = frame > 0 ? frame / density : getResources().getDisplayMetrics().widthPixels / density - 84;
-            float avail = widthDp - 2 * ARROW_LANE;
-            w = Math.max(80, (int) ((avail - (carAcross - 1) * Ui.GAP) / carAcross));
-        } else if (car) {
-            w = carRowWidth();
+        if (car) {
+            int[] layout = carLayout();
+            w = layout[0];
+            carAcross = grid ? layout[1] : 0;
+            perPage = layout[2];
         } else {
             w = Watching.appTileWidth(grid, Prefs.appSize(this));
         }
@@ -629,6 +655,20 @@ public class MainActivity extends Activity {
             tiles.add(t.root);
         }
 
+        // Car mode: only this page's tiles.
+        if (car && perPage > 0) {
+            carPages = Math.max(1, (tiles.size() + perPage - 1) / perPage);
+            carPage = Math.max(0, Math.min(carPage, carPages - 1));
+            int from = carPage * perPage;
+            tiles = new ArrayList<>(tiles.subList(from, Math.min(tiles.size(), from + perPage)));
+        } else {
+            carPages = 1;
+            carPage = 0;
+        }
+        // The car row is centred and never scrolls (it's paged); the TV row scrolls from the left.
+        appsRow.setGravity(car ? Gravity.CENTER : Gravity.START | Gravity.CENTER_VERTICAL);
+        appsRow.setMinimumWidth(car && bodyFrame != null ? bodyFrame.getWidth() : 0);
+
         appsRow.removeAllViews();
         appsGrid.removeAllViews();
         if (grid) {
@@ -658,7 +698,11 @@ public class MainActivity extends Activity {
                 line.addView(tiles.get(i), ip);
             }
         } else {
-            for (View t : tiles) appsRow.addView(t, Ui.rowItemParams(this));
+            for (int i = 0; i < tiles.size(); i++) {
+                LinearLayout.LayoutParams ip = Ui.rowItemParams(this);
+                if (car && i == tiles.size() - 1) ip.setMargins(0, 0, 0, 0);
+                appsRow.addView(tiles.get(i), ip);
+            }
         }
 
         if (car) {
@@ -676,6 +720,100 @@ public class MainActivity extends Activity {
         firstRender = false;
         savedFocusTag = null;
         root.post(this::updateCarArrows);
+    }
+
+    // ------------------------------------------------------------------ Recently used
+
+    private LinearLayout recentSection;
+    private int appsTopDp;   // the gap above Your apps (Recently used takes it when shown)
+    private LinearLayout recentRow;
+
+    /**
+     * The Recently used row (Settings › Customisation, off unless switched on): the apps opened
+     * last, newest first, leaving out the ones already on the home screen and Launcher Updater.
+     */
+    private void renderRecent() {
+        List<Apps.Entry> list = new ArrayList<>();
+        if (Prefs.showRecent(this)) {
+            List<String> favs = Prefs.favourites(this);
+            int want = Prefs.recentCount(this);
+            for (String pkg : Apps.recent(this)) {
+                if (list.size() >= want) break;
+                Apps.Entry e = byPkg.get(pkg);
+                if (e != null && !favs.contains(pkg) && !Apps.UPDATER.equals(pkg)) list.add(e);
+            }
+        }
+        if (list.isEmpty()) {
+            if (recentSection != null && recentSection.getVisibility() != View.GONE) {
+                recentSection.setVisibility(View.GONE);
+                setTopMargin(appsSection, appsTopDp);
+            }
+            return;
+        }
+        if (recentSection == null) {
+            recentSection = new LinearLayout(this);
+            TextView heading = new TextView(this);
+            heading.setText("RECENTLY USED");
+            View yours = ((ViewGroup) appsSection).getChildAt(0);
+            if (yours instanceof TextView) {
+                TextView y = (TextView) yours;
+                heading.setTextSize(TypedValue.COMPLEX_UNIT_PX, y.getTextSize());
+                heading.setTextColor(y.getTextColors());
+                heading.setLetterSpacing(y.getLetterSpacing());
+                heading.setTypeface(y.getTypeface());
+            }
+            recentSection.addView(heading);
+            android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(this);
+            scroll.setHorizontalScrollBarEnabled(false);
+            scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            scroll.setClipChildren(false);
+            scroll.setClipToPadding(false);
+            recentRow = new LinearLayout(this);
+            recentRow.setClipChildren(false);
+            recentRow.setClipToPadding(false);
+            recentRow.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 4));
+            scroll.addView(recentRow);
+            recentSection.addView(scroll);
+            body.addView(recentSection, body.indexOfChild(appsSection));
+        }
+        // Car: a compact strip with its label on the left. TV and phone: a heading above a row
+        // of tiles a little smaller than your apps.
+        recentSection.setOrientation(car ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        recentSection.setGravity(car ? Gravity.CENTER_VERTICAL : Gravity.START);
+        TextView heading = (TextView) recentSection.getChildAt(0);
+        heading.setText(car ? "RECENTLY\nUSED" : "RECENTLY USED");
+        heading.setPadding(car ? 0 : Ui.dp(this, 6), 0, car ? Ui.dp(this, 14) : 0, 0);
+        // Sits just above Your apps, taking the gap that was above it.
+        if (body.indexOfChild(recentSection) != body.indexOfChild(appsSection) - 1) {
+            body.removeView(recentSection);
+            body.addView(recentSection, body.indexOfChild(appsSection));
+        }
+        LinearLayout.LayoutParams slp = (LinearLayout.LayoutParams) recentSection.getLayoutParams();
+        slp.topMargin = Ui.dp(this, appsTopDp);
+        slp.bottomMargin = 0;
+        recentSection.setLayoutParams(slp);
+        setTopMargin(appsSection, car ? 8 : 18);
+        recentSection.setVisibility(View.VISIBLE);
+
+        int w = car ? 112 : Watching.appTileWidth(false, Math.max(0, Prefs.appSize(this) - 2));
+        recentRow.removeAllViews();
+        for (int i = 0; i < list.size(); i++) {
+            final Apps.Entry e = list.get(i);
+            Ui.Tile t = Ui.appTile(this, e, w);
+            t.card.setBackground(Ui.plainCardBackground(this));
+            if (car && t.root.getChildCount() > 1) t.root.getChildAt(1).setVisibility(View.GONE);   // no names in the car strip
+            t.root.setTag("recent:" + e.pkg);
+            t.root.setOnClickListener(v -> Apps.launch(this, e));
+            LinearLayout.LayoutParams lp = Ui.rowItemParams(this);
+            if (car) lp.setMargins(0, 0, Ui.dp(this, 12), 0);
+            recentRow.addView(t.root, lp);
+        }
+    }
+
+    /** Height the Recently used strip takes in Car mode (it comes off the space for app pages). */
+    private float recentHeightDp() {
+        if (!car || recentSection == null || recentSection.getVisibility() != View.VISIBLE) return 0;
+        return 112 * Ui.TILE_H / (float) Ui.TILE_W + 12 + 14 + 6;
     }
 
     private View firstTile() {

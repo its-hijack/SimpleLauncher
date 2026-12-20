@@ -49,6 +49,12 @@ final class Prefs {
     static final String AUTO_UPDATE = "auto_update_check";       // check GitHub every few hours, show green dots
     static final String SEEN_BUILD = "whats_new_seen_build";     // last build whose What's new was shown
     static final String RECENTS_BUTTON = "car_recents_button";   // Car mode: Recent apps button on the home screen
+    // V1.2
+    static final String APP_SCALE = "app_scale";                 // app size, 0-14 (replaces app_size's 0-4)
+    static final String CAR_SIZE = "car_size";                   // Car mode app size, 0-9 = 10 across down to 1
+    static final String SHOW_RECENT = "show_recently_used";      // the Recently used row (off unless switched on)
+    static final String RECENT_COUNT = "recently_used_count";    // how many apps in it: 4, 6 or 8
+    static final String CUSTOM_BG = "custom_background";         // the background colour made on the spectrum, or 0
 
     static final int DEFAULT_BACKGROUND = 0xFF0C0F15;
 
@@ -119,8 +125,38 @@ final class Prefs {
         return get(c).getBoolean(LAYOUT_GRID, Mode.car(c));   // grid is the default in Car mode
     }
 
+    /**
+     * App size on the 15-step scale (0 tiny … 14 huge). Builds before V1.2 had 5 sizes (0-4):
+     * those sit at 5-9 on the new scale, so nobody's tiles change size when they update.
+     */
     static int appSize(Context c) {
-        return get(c).getInt(APP_SIZE, 2);
+        android.content.SharedPreferences p = get(c);
+        if (p.contains(APP_SCALE)) return Watching.clampApp(p.getInt(APP_SCALE, Watching.APP_DEFAULT));
+        return Watching.clampApp(5 + Watching.clamp(p.getInt(APP_SIZE, 2)));
+    }
+
+    /**
+     * Car mode's app size, 0-9: 10 tiles across down to 1. Before V1.2 Car mode had four sizes
+     * (5 to 2 across) taken from the app size; those carry over.
+     */
+    static int carSize(Context c) {
+        android.content.SharedPreferences p = get(c);
+        if (p.contains(CAR_SIZE)) return Math.max(0, Math.min(9, p.getInt(CAR_SIZE, 7)));
+        int across = 5 - Math.max(0, Math.min(3, p.getInt(APP_SIZE, 2)));
+        return 10 - across;
+    }
+
+    static boolean showRecent(Context c) {
+        return get(c).getBoolean(SHOW_RECENT, false);
+    }
+
+    static int recentCount(Context c) {
+        int n = get(c).getInt(RECENT_COUNT, 6);
+        return n == 4 || n == 8 ? n : 6;
+    }
+
+    static int customBackground(Context c) {
+        return get(c).getInt(CUSTOM_BG, 0);
     }
 
     static int cardSize(Context c) {

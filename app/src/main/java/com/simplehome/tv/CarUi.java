@@ -23,8 +23,7 @@ final class CarUi {
 
     static final int PANEL = 0xFF151922;
     static final int MUTED = 0xFF8A93A6;
-    static final String[] SIZE_NAMES = {"Smallest", "Small", "Medium", "Largest"};
-    static final String[] SIZE_ACROSS = {"5 across", "4 across", "3 across", "2 across"};
+    static final int STEPS = 10;   // Car mode sizes: 10 tiles across down to 1
 
     private CarUi() {
     }
@@ -33,9 +32,19 @@ final class CarUi {
         void picked(int value);
     }
 
-    /** The app size as one of the four car steps (0 = 5 across … 3 = 2 across). */
+    /** Car mode's app size: 0 = 10 across … 9 = 1 across. */
     static int carSize(Context c) {
-        return Math.max(0, Math.min(3, Prefs.appSize(c)));
+        return Prefs.carSize(c);
+    }
+
+    /** How many tiles across (and how many per page in the classic row). */
+    static int across(Context c) {
+        return STEPS - carSize(c);
+    }
+
+    static String sizeName(int size) {
+        int across = STEPS - size;
+        return across == 1 ? "1 big tile" : across + " across";
     }
 
     static TextView section(Context c, String title, boolean first) {
@@ -112,7 +121,7 @@ final class CarUi {
             LinearLayout l = (LinearLayout) card;
             l.getChildAt(0).invalidate();
             boolean grid = "car_layout_grid".equals(l.getTag());
-            ((TextView) l.getChildAt(1)).setText(grid ? "Grid \u00B7 " + (5 - carSize(card.getContext())) + " across" : "Classic row");
+            ((TextView) l.getChildAt(1)).setText(grid ? "Grid \u00B7 " + sizeName(carSize(card.getContext())) : "Classic row \u00B7 " + across(card.getContext()) + " a page");
         }
     }
 
@@ -138,7 +147,7 @@ final class CarUi {
             int size = carSize(getContext());
             float gap = 5 * d;
             if (grid) {
-                int cols = 5 - size;
+                int cols = STEPS - size;
                 float inner = w - 20 * d;
                 float cw = (inner - (cols - 1) * gap) / cols, ch = cw * 0.56f;
                 float total = 2 * ch + gap;
@@ -153,9 +162,16 @@ final class CarUi {
                     }
                 }
             } else {
-                float cw = w * new float[]{0.16f, 0.2f, 0.25f, 0.33f}[size], ch = cw * 0.56f;
-                float y0 = (h - ch) / 2f;
-                for (float x = 10 * d; x < w; x += cw + gap) tile(canvas, x, y0, cw, ch, x < 11 * d, d);
+                // Whole tiles only, like the home screen: as many as the size gives per page.
+                int per = STEPS - size;
+                float inner = w - 20 * d;
+                float cw = (inner - (per - 1) * gap) / per, ch = cw * 0.56f;
+                if (ch > h - 16 * d) {
+                    ch = h - 16 * d;
+                    cw = ch / 0.56f;
+                }
+                float x0 = (w - (per * cw + (per - 1) * gap)) / 2f, y0 = (h - ch) / 2f;
+                for (int i = 0; i < per; i++) tile(canvas, x0 + i * (cw + gap), y0, cw, ch, i == 0, d);
             }
             canvas.restore();
         }
@@ -172,7 +188,7 @@ final class CarUi {
         TextView name = (TextView) ((LinearLayout) card).getChildAt(1);
         name.setTextColor(chosen ? Color.WHITE : 0xFFA3ABBA);
         boolean grid = "car_layout_grid".equals(card.getTag());
-        name.setText(grid ? "Grid \u00B7 " + (5 - carSize(c)) + " across" : "Classic row");
+        name.setText(grid ? "Grid \u00B7 " + sizeName(carSize(c)) : "Classic row \u00B7 " + across(c) + " a page");
     }
 
     // ------------------------------------------------------------------ tile size slider
@@ -194,12 +210,12 @@ final class CarUi {
         top.addView(name);
         panel.addView(top);
 
-        final Slider slider = new Slider(c);
+        final Slider slider = new Slider(c, STEPS);
         slider.setValue(carSize(c));
-        name.setText(SIZE_NAMES[carSize(c)]);
+        name.setText(sizeName(carSize(c)));
         slider.listener = v -> {
-            Prefs.setInt(c, Prefs.APP_SIZE, v);
-            name.setText(SIZE_NAMES[v]);
+            Prefs.setInt(c, Prefs.CAR_SIZE, v);
+            name.setText(sizeName(v));
             if (onChange != null) onChange.run();
         };
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 48));
@@ -208,9 +224,9 @@ final class CarUi {
 
         LinearLayout ends = new LinearLayout(c);
         ends.setOrientation(LinearLayout.HORIZONTAL);
-        TextView small = text(c, SIZE_ACROSS[0], 13, 0xFF6B7486);
+        TextView small = text(c, "10 across", 13, 0xFF6B7486);
         ends.addView(small, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        ends.addView(text(c, SIZE_ACROSS[3], 13, 0xFF6B7486));
+        ends.addView(text(c, "1 big tile", 13, 0xFF6B7486));
         LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ep.setMargins(0, Ui.dp(c, 4), 0, 0);
         panel.addView(ends, ep);
@@ -222,15 +238,17 @@ final class CarUi {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private int value;
+        private final int stops;
         Pick listener;
 
-        Slider(Context c) {
+        Slider(Context c, int stops) {
             super(c);
+            this.stops = stops;
             setClickable(true);
         }
 
         void setValue(int v) {
-            value = Math.max(0, Math.min(3, v));
+            value = Math.max(0, Math.min(stops - 1, v));
             invalidate();
         }
 
@@ -240,7 +258,7 @@ final class CarUi {
 
         private float stopX(int i) {
             float r = knobRadius();
-            return r + (getWidth() - 2 * r) * i / 3f;
+            return r + (getWidth() - 2 * r) * i / (float) (stops - 1);
         }
 
         @Override
@@ -255,9 +273,9 @@ final class CarUi {
             paint.setColor(accent);
             rect.set(r, cy - track, stopX(value), cy + track);
             canvas.drawRoundRect(rect, track, track, paint);
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < stops; i++) {
                 paint.setColor(i <= value ? accent : 0xFF5A6275);
-                canvas.drawCircle(stopX(i), cy, Ui.dp(getContext(), 5), paint);
+                canvas.drawCircle(stopX(i), cy, Ui.dp(getContext(), stops > 6 ? 4 : 5), paint);
             }
             float x = stopX(value);
             paint.setColor(0xE6FFFFFF);
@@ -275,7 +293,7 @@ final class CarUi {
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(a != MotionEvent.ACTION_UP);
                 float r = knobRadius();
                 float f = (e.getX() - r) / Math.max(1f, getWidth() - 2 * r);
-                int v = Math.max(0, Math.min(3, Math.round(f * 3f)));
+                int v = Math.max(0, Math.min(stops - 1, Math.round(f * (stops - 1))));
                 if (v != value) {
                     value = v;
                     invalidate();

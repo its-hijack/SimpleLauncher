@@ -296,7 +296,7 @@ public class SettingsActivity extends Screen {
         try {
             section("LAYOUT", true);
             layoutRow();
-            sizeRow("app_size", "App size", Prefs.APP_SIZE, Prefs.appSize(this));
+            sizeRow("app_size", "App size", Prefs.APP_SCALE, Prefs.appSize(this));
             if (Watching.available(this)) {
                 sizeRow("card_size", "Continue Watching size", Prefs.CARD_SIZE, Prefs.cardSize(this));
             }
@@ -414,18 +414,25 @@ public class SettingsActivity extends Screen {
     }
 
     /** A five-step size: left and right on the remote change it. */
+    /**
+     * A size setting: a strip of steps (15 for apps, 5 for Continue Watching cards) and its name.
+     * Remote: left/right change it, OK steps up. Touch (Car mode): tap a step.
+     */
     private void sizeRow(String tag, String label, final String key, int start) {
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.HORIZONTAL);
         right.setGravity(Gravity.CENTER_VERTICAL);
         right.setDuplicateParentStateEnabled(true);
-        final int[] value = {Watching.clamp(start)};
+        final boolean app = Prefs.APP_SCALE.equals(key);
+        final int steps = app ? Watching.APP_STEPS : 5;
+        final int[] value = {app ? Watching.clampApp(start) : Watching.clamp(start)};
         final Runnable[] paintH = new Runnable[1];
-        final View[] dots = new View[5];
-        for (int i = 0; i < 5; i++) {
+        final View[] dots = new View[steps];
+        int dotW = steps > 5 ? (car ? 14 : 7) : (car ? 30 : 14);
+        for (int i = 0; i < steps; i++) {
             dots[i] = new View(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, car ? 30 : 14), Ui.dp(this, car ? 12 : 6));
-            lp.setMargins(Ui.dp(this, car ? 5 : 3), 0, 0, 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, dotW), Ui.dp(this, car ? 12 : 6));
+            lp.setMargins(Ui.dp(this, car ? 4 : (steps > 5 ? 2 : 3)), 0, 0, 0);
             if (car) {
                 final int idx = i;
                 dots[i].setClickable(true);
@@ -442,20 +449,20 @@ public class SettingsActivity extends Screen {
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, car ? 16 : 14);
         name.setTextColor(Ui.focusColors(DARK_TEXT, Ui.TEXT_DIM));
         name.setDuplicateParentStateEnabled(true);
-        name.setMinWidth(Ui.dp(this, car ? 78 : 64));
+        name.setMinWidth(Ui.dp(this, app ? (car ? 170 : 140) : (car ? 78 : 64)));
         name.setGravity(Gravity.RIGHT);
         right.addView(name);
 
         final Runnable paint = () -> {
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i < steps; i++) {
                 dots[i].setBackground(Ui.rounded(this, i <= value[0] ? Ui.accent(this) : 0x55808A9C, car ? 6 : 3, 0, 0));
             }
-            name.setText(Watching.SIZE_NAMES[value[0]]);
+            name.setText(app ? Watching.appSizeName(value[0]) : Watching.SIZE_NAMES[value[0]]);
         };
         paintH[0] = paint;
         paint.run();
-        View row = addRow(tag, label, null, right, () -> {
-            value[0] = (value[0] + 1) % 5;   // Select steps through the sizes too
+        View row = addRow(tag, label, app ? "Left and right to change" : null, right, () -> {
+            value[0] = (value[0] + 1) % steps;   // Select steps through the sizes too
             Prefs.setInt(this, key, value[0]);
             paint.run();
             updatePreview();
@@ -465,7 +472,7 @@ public class SettingsActivity extends Screen {
                     : keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 0;
             if (step == 0) return false;
             if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
-                int next = Watching.clamp(value[0] + step);
+                int next = Math.max(0, Math.min(steps - 1, value[0] + step));
                 if (next != value[0]) {
                     value[0] = next;
                     Prefs.setInt(this, key, next);
@@ -507,6 +514,22 @@ public class SettingsActivity extends Screen {
             Prefs.setBool(this, Prefs.STATUS_BAR, on);
             Ui.applyStatusBar(this);
         });
+
+        section("HOME SCREEN ROWS", false);
+        toggleRow("show_recent", "Show Recently used", "A row of the apps you opened last, above Your apps", Prefs.showRecent(this),
+                on -> {
+                    Prefs.setBool(this, Prefs.SHOW_RECENT, on);
+                    returnFocusTo = "show_recent";
+                    render();   // shows or hides "How many"
+                });
+        if (Prefs.showRecent(this)) {
+            final int count = Prefs.recentCount(this);
+            valueRow("recent_count", "How many", "Apps already on your home screen are left out", count + " apps \u203A", () -> {
+                Prefs.setInt(this, Prefs.RECENT_COUNT, count == 4 ? 6 : count == 6 ? 8 : 4);
+                returnFocusTo = "recent_count";
+                render();
+            });
+        }
 
         section("CLOCK", false);
         toggleRow("clock24", "24-hour clock", null, Prefs.clock24(this), on -> Prefs.setBool(this, Prefs.CLOCK_24, on));

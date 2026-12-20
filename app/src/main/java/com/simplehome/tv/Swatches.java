@@ -83,35 +83,53 @@ final class Swatches {
 
     /** A swatch for every background colour. Choosing one repaints them in place (a tick on the chosen one). */
     private static void colours(final Activity a, final boolean big, LinearLayout content, final Runnable onChange) {
+        // The background colours, then your own colour if you've made one.
+        int own = Prefs.customBackground(a);
+        final int[] colours = own != 0 ? append(Ui.BG_COLORS, own) : Ui.BG_COLORS;
         final List<FrameLayout> swatches = new ArrayList<>();
         final TextView caption = caption(a, "", big);
         final Runnable paint = () -> {
             int current = Prefs.backgroundImage(a) == null ? Prefs.background(a) : 0;
-            for (int i = 0; i < swatches.size(); i++) setChosen(swatches.get(i), Ui.BG_COLORS[i] == current);
-            caption.setText(current != 0 ? Ui.BG_NAMES[indexOf(Ui.BG_COLORS, current)] + " background" : "Choose a colour (the picture is in use now)");
+            for (int i = 0; i < swatches.size(); i++) setChosen(swatches.get(i), colours[i] == current);
+            int index = -1;
+            for (int i = 0; i < colours.length; i++) if (colours[i] == current) index = i;
+            caption.setText(index < 0 ? "Choose a colour (the picture is in use now)"
+                    : (index < Ui.BG_NAMES.length ? Ui.BG_NAMES[index] : "Your own") + " background \u00B7 + makes your own colour");
         };
         LinearLayout rows = new LinearLayout(a);
         rows.setOrientation(LinearLayout.VERTICAL);
-        int perRow = big ? 4 : Ui.BG_COLORS.length;
+        int count = colours.length + 1;   // and the + button
+        int perRow = big ? 4 : count;
         LinearLayout line = null;
-        for (int i = 0; i < Ui.BG_COLORS.length; i++) {
+        for (int i = 0; i < count; i++) {
             if (i % perRow == 0) {
                 line = new LinearLayout(a);
                 rows.addView(line, gap(a, i == 0 ? 0 : 10));
             }
-            final int colour = Ui.BG_COLORS[i];
-            FrameLayout sw = swatch(a, colour, false, big);
-            sw.setContentDescription(Ui.BG_NAMES[i]);
-            sw.setTag("bg:" + i);
-            sw.setOnClickListener(v -> {
-                Prefs.setBackground(a, colour);   // also stops using a picture
-                paint.run();
-                if (onChange != null) onChange.run();
-            });
+            View sw;
+            if (i < colours.length) {
+                final int colour = colours[i];
+                FrameLayout f = swatch(a, colour, false, big);
+                f.setContentDescription(i < Ui.BG_NAMES.length ? Ui.BG_NAMES[i] : "Your own colour");
+                f.setTag("bg:" + i);
+                f.setOnClickListener(v -> {
+                    Prefs.setBackground(a, colour);   // also stops using a picture
+                    paint.run();
+                    if (onChange != null) onChange.run();
+                });
+                swatches.add(f);
+                sw = f;
+            } else {
+                // + : make your own background colour on the spectrum
+                sw = rainbow(a, big, false);
+                sw.setTag("bg:own");
+                sw.setContentDescription("Make your own background colour");
+                sw.setOnClickListener(v -> Screen.open(a, new Intent(a, ColorPickerActivity.class)
+                        .putExtra(ColorPickerActivity.EXTRA_BACKGROUND, true)));
+            }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(a, big ? 72 : 64), dp(a, big ? 48 : 40));
             lp.setMargins(i % perRow == 0 ? 0 : dp(a, 10), 0, 0, 0);
             line.addView(sw, lp);
-            swatches.add(sw);
         }
         content.addView(rows, gap(a, 12));
         content.addView(caption, gap(a, 8));
@@ -180,7 +198,7 @@ final class Swatches {
             row.addView(sw, circleParams(a, big, i > 0));
             swatches.add(sw);
         }
-        View rainbow = rainbow(a, big);
+        View rainbow = rainbow(a, big, true);
         rainbow.setTag("accent:own");
         rainbow.setOnClickListener(v -> Screen.open(a, new Intent(a, ColorPickerActivity.class)));
         row.addView(rainbow, circleParams(a, big, true));
@@ -245,7 +263,7 @@ final class Swatches {
         return d;
     }
 
-    private static View rainbow(Activity a, boolean big) {
+    private static View rainbow(Activity a, boolean big, boolean round) {
         TextView v = new TextView(a);
         v.setText("+");
         v.setGravity(Gravity.CENTER);
@@ -255,12 +273,12 @@ final class Swatches {
         v.setContentDescription("Choose your own colour");
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{0xFFFF4D4D, 0xFFFFC44D, 0xFF6BFF4D, 0xFF4DFFF0, 0xFF4D6BFF, 0xFFE14DFF});
-        g.setShape(GradientDrawable.OVAL);
-        g.setGradientType(GradientDrawable.SWEEP_GRADIENT);
+        if (round) g.setShape(GradientDrawable.OVAL); else g.setCornerRadius(dp(a, big ? 11 : 8));
+        g.setGradientType(round ? GradientDrawable.SWEEP_GRADIENT : GradientDrawable.LINEAR_GRADIENT);
         GradientDrawable focus = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{0xFFFF4D4D, 0xFFFFC44D, 0xFF6BFF4D, 0xFF4DFFF0, 0xFF4D6BFF, 0xFFE14DFF});
-        focus.setShape(GradientDrawable.OVAL);
-        focus.setGradientType(GradientDrawable.SWEEP_GRADIENT);
+        if (round) focus.setShape(GradientDrawable.OVAL); else focus.setCornerRadius(dp(a, big ? 11 : 8));
+        focus.setGradientType(round ? GradientDrawable.SWEEP_GRADIENT : GradientDrawable.LINEAR_GRADIENT);
         focus.setStroke(dp(a, 3), Color.WHITE);
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[]{android.R.attr.state_focused}, focus);

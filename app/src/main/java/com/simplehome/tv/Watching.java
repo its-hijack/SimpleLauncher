@@ -122,9 +122,30 @@ final class Watching {
     static final String[] SIZE_NAMES = {"Smallest", "Small", "Medium", "Large", "Largest"};
 
     /** App tile width in dp for each size step. */
+    /**
+     * App tile width in dp on the 15-step scale. Steps 5-9 are the five sizes from before V1.2;
+     * below them it goes down to about half the old smallest, above them up to about three
+     * times the old largest.
+     */
     static int appTileWidth(boolean grid, int size) {
-        int[] w = grid ? new int[]{96, 112, 128, 148, 172} : new int[]{120, 138, 156, 180, 204};
-        return w[clamp(size)];
+        int[] w = grid
+                ? new int[]{48, 58, 68, 78, 88, 96, 112, 128, 148, 172, 220, 280, 360, 440, 516}
+                : new int[]{60, 72, 84, 96, 108, 120, 138, 156, 180, 204, 260, 330, 420, 510, 612};
+        return w[clampApp(size)];
+    }
+
+    static final int APP_STEPS = 15;
+    static final int APP_DEFAULT = 7;   // the old "Medium"
+
+    static int clampApp(int size) {
+        return Math.max(0, Math.min(APP_STEPS - 1, size));
+    }
+
+    /** e.g. "Medium (8 of 15)". */
+    static String appSizeName(int size) {
+        size = clampApp(size);
+        String word = size <= 1 ? "Tiny" : size <= 4 ? "Small" : size <= 8 ? "Medium" : size <= 11 ? "Large" : "Huge";
+        return word + " (" + (size + 1) + " of " + APP_STEPS + ")";
     }
 
     /** Continue Watching card width in dp for each size step. */

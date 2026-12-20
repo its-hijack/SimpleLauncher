@@ -1,4 +1,30 @@
-SimpleLauncher V1.1 is our biggest update yet: more ways to make it yours, a proper Car mode for Android head units, and updates that look after themselves.
+SimpleLauncher V1.2 makes your home screen even more yours: a Recently used row, a far bigger range of sizes, whole-page tiles in the car, and any background colour you like.
+
+## Recently used
+- **A new row of the apps you opened last**, just above Your apps. It's off to begin with: switch it on in Settings › Customisation.
+- **Choose how many:** 4, 6 or 8 apps.
+- Apps already on your home screen are left out, so it only shows the ones you'd otherwise have to go looking for.
+- Works on TV, phone and Car mode (a compact strip in the car).
+
+## Any size you like
+- **TV and phone:** 15 app sizes, from half the old smallest to around three times the old largest.
+- **Car mode:** 10 sizes, from 10 tiles across down to one big tile.
+- Your current size carries over from the last version.
+
+## Whole pages in Car mode
+- The grid and the row now show **only whole tiles**: no half tile peeking in at the edge.
+- The arrows turn a full page, and **page dots** show where you are.
+
+## Your own background colour
+- Tap **+** beside the background colours to pick any colour from the spectrum.
+- A live preview shows how your home screen will look, with a gentle warning if a colour is bright enough to make white text hard to read.
+- Your colour is kept as a swatch next to the others, so you can switch back to it any time.
+
+---
+
+# Previously in V1.1
+
+SimpleLauncher V1.1 was our biggest update yet: more ways to make it yours, a proper Car mode for Android head units, and updates that look after themselves.
 
 ## Make it yours
 - **Background pictures:** pick one from your device or straight from a USB stick. SimpleLauncher keeps its own copy, so it stays put after the stick comes out.

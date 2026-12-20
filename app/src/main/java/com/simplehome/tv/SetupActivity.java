@@ -636,7 +636,7 @@ public class SetupActivity extends Screen {
         options.addView(sectionLabel("LAYOUT", false));
         final View layout = layoutOption();
         options.addView(layout);
-        options.addView(sizeOption("App size", Prefs.APP_SIZE, Prefs.appSize(this)));
+        options.addView(sizeOption("App size", Prefs.APP_SCALE, Prefs.appSize(this)));
         if (Watching.available(this)) {
             options.addView(sizeOption("Continue Watching size", Prefs.CARD_SIZE, Prefs.cardSize(this)));
         }
@@ -805,32 +805,34 @@ public class SetupActivity extends Screen {
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.HORIZONTAL);
         right.setGravity(Gravity.CENTER_VERTICAL);
-        final View[] dots = new View[5];
-        for (int i = 0; i < 5; i++) {
+        final boolean app = Prefs.APP_SCALE.equals(key);
+        final int steps = app ? Watching.APP_STEPS : 5;
+        final View[] dots = new View[steps];
+        for (int i = 0; i < steps; i++) {
             dots[i] = new View(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 13), Ui.dp(this, 6));
-            lp.setMargins(Ui.dp(this, 3), 0, 0, 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, steps > 5 ? 6 : 13), Ui.dp(this, 6));
+            lp.setMargins(Ui.dp(this, steps > 5 ? 2 : 3), 0, 0, 0);
             right.addView(dots[i], lp);
         }
         final TextView name = text("", 14, 0);
         name.setTextColor(Ui.focusColors(0xFF0C0F15, Ui.TEXT_DIM));
         name.setDuplicateParentStateEnabled(true);
-        name.setMinWidth(Ui.dp(this, 62));
+        name.setMinWidth(Ui.dp(this, app ? 128 : 62));
         name.setGravity(Gravity.RIGHT);
         right.addView(name);
-        final int[] value = {Watching.clamp(start)};
+        final int[] value = {app ? Watching.clampApp(start) : Watching.clamp(start)};
         final Runnable paint = () -> {
-            for (int i = 0; i < 5; i++) dots[i].setBackground(Ui.rounded(this, i <= value[0] ? Ui.accent(this) : 0x55808A9C, 3, 0, 0));
-            name.setText(Watching.SIZE_NAMES[value[0]]);
+            for (int i = 0; i < steps; i++) dots[i].setBackground(Ui.rounded(this, i <= value[0] ? Ui.accent(this) : 0x55808A9C, 3, 0, 0));
+            name.setText(app ? Watching.appSizeName(value[0]) : Watching.SIZE_NAMES[value[0]]);
         };
         paint.run();
         final java.util.function.IntConsumer setTo = n -> {
-            value[0] = Watching.clamp(n);
+            value[0] = Math.max(0, Math.min(steps - 1, n));
             Prefs.setInt(this, key, value[0]);
             paint.run();
             updateLookPreview();
         };
-        View row = optionRow(label, right, () -> setTo.accept((value[0] + 1) % 5));
+        View row = optionRow(label, right, () -> setTo.accept((value[0] + 1) % steps));
         row.setOnKeyListener((v, keyCode, event) -> {
             int step = keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ? 1
                     : keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 0;

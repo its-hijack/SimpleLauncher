@@ -28,6 +28,13 @@ import java.util.Locale;
  */
 public class ColorPickerActivity extends Screen {
 
+    /** Extra: pick the background colour instead of the accent. */
+    static final String EXTRA_BACKGROUND = "background";
+
+    private boolean background;
+    private View previewHome;
+    private TextView readable;
+
     private final float[] hsv = new float[3];
     private SquareView square;
     private HueView hue;
@@ -40,9 +47,12 @@ public class ColorPickerActivity extends Screen {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         boolean car = Mode.car(this);
-        int start = Prefs.customAccent(this) != 0 ? Prefs.customAccent(this) : Prefs.accent(this);
+        background = getIntent().getBooleanExtra(EXTRA_BACKGROUND, false);
+        int start = background
+                ? (Prefs.customBackground(this) != 0 ? Prefs.customBackground(this) : 0xFF2A1420)
+                : (Prefs.customAccent(this) != 0 ? Prefs.customAccent(this) : Prefs.accent(this));
         Color.colorToHSV(start, hsv);
-        if (hsv[1] < 0.15f) hsv[1] = 0.8f;   // starting from white: give the square somewhere to be
+        if (hsv[1] < 0.15f) hsv[1] = 0.8f;   // starting from white or grey: give the square somewhere to be
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -55,7 +65,7 @@ public class ColorPickerActivity extends Screen {
         logo.setImageResource(R.drawable.logo);
         logo.setAdjustViewBounds(true);
         header.addView(logo, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(car ? 40 : 30)));
-        TextView title = text("Your own accent colour", car ? 26 : 22, Color.WHITE);
+        TextView title = text(background ? "Your own background colour" : "Your own accent colour", car ? 26 : 22, Color.WHITE);
         title.setPadding(dp(12), 0, 0, 0);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         hex = text("", car ? 18 : 15, Color.WHITE);
@@ -87,6 +97,15 @@ public class ColorPickerActivity extends Screen {
         LinearLayout side = new LinearLayout(this);
         side.setOrientation(LinearLayout.VERTICAL);
         side.addView(label("HOW IT LOOKS"));
+        if (background) {
+            previewHome = BackgroundPickerActivity.homePreview(this, Prefs.accent(this));
+            previewHome.setPadding(dp(12), dp(10), dp(12), dp(10));
+            side.addView(previewHome, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(car ? 120 : 140)));
+            readable = text("", 13, Ui.TEXT_DIM);
+            readable.setPadding(0, dp(10), 0, 0);
+            readable.setLineSpacing(0, 1.25f);
+            side.addView(readable);
+        }
         LinearLayout preview = new LinearLayout(this);
         preview.setOrientation(LinearLayout.VERTICAL);
         preview.setBackground(Ui.rounded(this, 0xFF151922, 12, 0, 0));
@@ -113,14 +132,14 @@ public class ColorPickerActivity extends Screen {
         bl.setPadding(dp(10), 0, 0, 0);
         badgeRow.addView(bl);
         preview.addView(badgeRow);
-        side.addView(preview);
+        if (!background) side.addView(preview);
         side.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         TextView hint = text(car ? "Tap or drag on the square and the rainbow."
                         : "Arrows change the colour. Press OK on the square to move to the rainbow, then OK again to choose Use this colour.",
                 13, 0xFF8A93A6);
         hint.setPadding(0, 0, 0, dp(12));
         side.addView(hint);
-        useButton = button("Use this colour", true, car, this::save);
+        useButton = button(background ? "Use as background" : "Use this colour", true, car, this::save);
         side.addView(useButton);
         side.addView(button("Cancel", false, car, this::finish));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(car ? 270 : 290), ViewGroup.LayoutParams.MATCH_PARENT);
@@ -144,12 +163,29 @@ public class ColorPickerActivity extends Screen {
         previewBadge.setBackground(dot);
         square.invalidate();
         hue.invalidate();
+        if (background) {
+            previewHome.setBackground(Ui.rounded(this, c, 10, 1, 0x1FFFFFFF));
+            boolean bright = hsv[2] > 0.5f && luminance(c) > 0.18f;
+            readable.setText(bright
+                    ? "Quite bright: white text may be hard to read. Darker shades work best."
+                    : "Easy to read: white text stands out well on this.");
+            readable.setTextColor(bright ? 0xFFE5A00D : 0xFF86EFAC);
+        }
+    }
+
+    private static float luminance(int c) {
+        return (0.2126f * Color.red(c) + 0.7152f * Color.green(c) + 0.0722f * Color.blue(c)) / 255f;
     }
 
     private void save() {
         int c = Color.HSVToColor(hsv);
-        Prefs.setAccent(this, c);
-        Prefs.setInt(this, Prefs.CUSTOM_ACCENT, c);
+        if (background) {
+            Prefs.setBackground(this, c);   // also stops using a picture
+            Prefs.setInt(this, Prefs.CUSTOM_BG, c);
+        } else {
+            Prefs.setAccent(this, c);
+            Prefs.setInt(this, Prefs.CUSTOM_ACCENT, c);
+        }
         finish();
     }
 

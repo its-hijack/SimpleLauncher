@@ -111,7 +111,7 @@ final class Apps {
         List<String> list = recent(c);
         list.remove(pkg);
         list.add(0, pkg);
-        while (list.size() > 12) list.remove(list.size() - 1);
+        while (list.size() > 20) list.remove(list.size() - 1);
         StringBuilder sb = new StringBuilder();
         for (String p : list) sb.append(sb.length() > 0 ? "," : "").append(p);
         Prefs.get(c).edit().putString(RECENTS, sb.toString()).apply();

@@ -332,7 +332,7 @@ final class Updater {
         StringBuilder out = new StringBuilder();
         for (String raw : body.replace("\r", "").split("\n")) {
             String line = raw.trim();
-            if (line.isEmpty() || line.contains("Full Changelog") || line.startsWith("<!--")) continue;
+            if (line.isEmpty() || line.matches("-{3,}") || line.contains("Full Changelog") || line.startsWith("<!--")) continue;
             line = line.replaceAll("^#+\\s*", "");
             line = line.replaceAll("^[*-]\\s+", "• ");
             line = line.replaceAll("\\s+by @\\S+ in https?://\\S+$", "");

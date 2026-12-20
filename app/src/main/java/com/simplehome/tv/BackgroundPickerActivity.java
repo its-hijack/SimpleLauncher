@@ -2,6 +2,7 @@ package com.simplehome.tv;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -103,7 +104,79 @@ public class BackgroundPickerActivity extends Screen {
             tiles.add(tile);
             if (color == current) currentTile = tile;
         }
+        // Your own colour (if you've made one), then "Your own…" to make one on the spectrum.
+        int own = Prefs.customBackground(this);
+        if (own != 0) {
+            View tile = colourTile("Your own", own, own == current, boxW, boxH);
+            tile.setOnClickListener(v -> {
+                Prefs.setBackground(this, own);
+                finish();
+            });
+            grid.addView(tile, gridParams(boxW));
+            tiles.add(tile);
+            if (own == current && currentTile == null) currentTile = tile;
+        }
+        View make = makeOwnTile(boxW, boxH);
+        make.setOnClickListener(v -> {
+            pickingOwn = true;
+            Screen.open(this, new Intent(this, ColorPickerActivity.class)
+                    .putExtra(ColorPickerActivity.EXTRA_BACKGROUND, true));
+        });
+        grid.addView(make, gridParams(boxW));
+        tiles.add(make);
         (currentTile != null ? currentTile : tiles.get(0)).requestFocus();
+    }
+
+    private boolean pickingOwn;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Back from making your own colour: if one was chosen, that's the background now.
+        if (pickingOwn) {
+            pickingOwn = false;
+            if (Prefs.customBackground(this) != 0 && Prefs.background(this) == Prefs.customBackground(this)) finish();
+            else showColours();
+        }
+    }
+
+    private GridLayout.LayoutParams gridParams(int boxW) {
+        GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+        lp.width = Ui.dp(this, boxW);
+        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+        lp.setMargins(0, 0, Ui.dp(this, GAP), Ui.dp(this, 14));
+        return lp;
+    }
+
+    /** A rainbow box with a + in it: make your own background colour. */
+    private View makeOwnTile(int boxW, int boxH) {
+        LinearLayout tile = Ui.baseTile(this);
+        FrameLayout box = new FrameLayout(this);
+        int[] spectrum = {0xFFFF3B30, 0xFFFFCC00, 0xFF34C759, 0xFF00C7BE, 0xFF007AFF, 0xFFAF52DE, 0xFFFF2D55};
+        GradientDrawable rest = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, spectrum);
+        rest.setCornerRadius(Ui.dp(this, 8));
+        rest.setStroke(Ui.dp(this, 3), 0x1FFFFFFF);
+        GradientDrawable focused = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, spectrum);
+        focused.setCornerRadius(Ui.dp(this, 8));
+        focused.setStroke(Ui.dp(this, 3), Color.WHITE);
+        StateListDrawable frame = new StateListDrawable();
+        frame.addState(new int[]{android.R.attr.state_focused}, focused);
+        frame.addState(new int[]{}, rest);
+        box.setBackground(frame);
+        box.setDuplicateParentStateEnabled(true);
+        TextView plus = new TextView(this);
+        plus.setText("+");
+        plus.setTextColor(Color.WHITE);
+        plus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+        plus.setGravity(Gravity.CENTER);
+        plus.setShadowLayer(6, 0, 1, 0x80000000);
+        box.addView(plus, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        tile.addView(box, new LinearLayout.LayoutParams(Ui.dp(this, boxW), Ui.dp(this, boxH)));
+        TextView label = Ui.label(this, "Your own\u2026", boxW);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        tile.addView(label);
+        Ui.scaleOnFocus(tile, box);
+        return tile;
     }
 
     private View colourTile(String name, int color, boolean isCurrent, int boxW, int boxH) {
