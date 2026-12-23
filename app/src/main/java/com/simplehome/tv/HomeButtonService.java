@@ -318,8 +318,26 @@ public class HomeButtonService extends AccessibilityService {
         }
     }
 
-    /** Android's Accessibility settings, where HomeCatch can be switched on by hand (not on Fire TV). */
+    /**
+     * Android's Accessibility settings, where HomeCatch can be switched on by hand (not on Fire TV).
+     * Android 11 and later: straight to HomeCatch's own page where the TV supports it. Otherwise the
+     * Accessibility list, then the TV settings app's Accessibility screen, then Settings itself.
+     */
     static boolean openAccessibilitySettings(Context c) {
-        return Apps.tryStart(c, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        android.content.pm.PackageManager pm = c.getPackageManager();
+        java.util.List<Intent> tries = new java.util.ArrayList<>();
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            tries.add(new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+                    .putExtra("android.intent.extra.COMPONENT_NAME", component(c).flattenToString()));
+        }
+        tries.add(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        tries.add(new Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.accessibility.AccessibilityActivity"));
+        tries.add(new Intent(Settings.ACTION_SETTINGS));
+        for (Intent i : tries) {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (i.resolveActivity(pm) == null) continue;
+            if (Apps.tryStart(c, i)) return true;
+        }
+        return false;
     }
 }

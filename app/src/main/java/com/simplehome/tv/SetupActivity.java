@@ -97,6 +97,11 @@ public class SetupActivity extends Screen {
         super.onResume();
         // Coming back from the background or accent picker: refresh the preview.
         if (step == LOOK) show(LOOK);
+        // Coming back from Accessibility settings: show whether HomeCatch is on now.
+        if (step == DONE && openedAccessibility) {
+            openedAccessibility = false;
+            show(DONE);
+        }
     }
 
     @Override
@@ -1222,6 +1227,8 @@ public class SetupActivity extends Screen {
 
     // ------------------------------------------------------------------ All set
 
+    private boolean openedAccessibility;
+
     private void done() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1266,7 +1273,7 @@ public class SetupActivity extends Screen {
                     : "Not set up yet: set it up from your computer over ADB";
         } else if (Mode.googleTv(this)) {
             homeLine = HomeButtonService.isEnabled(this) && Prefs.hook(this) ? "HomeCatch opens SimpleLauncher"
-                    : "Switch on HomeCatch in Settings → Danger Zone";
+                    : "Not on yet: press Switch on HomeCatch below";
         } else {
             homeLine = Mode.isDefaultHome(this) ? "SimpleLauncher is your home app" : "Choose it in Settings → Danger Zone";
         }
@@ -1303,14 +1310,31 @@ public class SetupActivity extends Screen {
         content.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         addButton("Back", false, () -> show(previous(DONE), -1));
-        addButton("Go to my home screen", true, () -> {
+        // Google TV and Android TV: HomeCatch needs switching on in Accessibility (Android 11 hides it away),
+        // so take you straight there.
+        View catchButton = null;
+        if (Mode.googleTv(this) && !HomeButtonService.isEnabled(this)) {
+            catchButton = addButton("Switch on HomeCatch", false, () -> {
+                Prefs.setBool(this, Prefs.HOOK, true);
+                if (HomeButtonService.enable(this)) {
+                    show(DONE);
+                } else if (HomeButtonService.openAccessibilitySettings(this)) {
+                    openedAccessibility = true;
+                    Apps.toast(this, "Turn on \"SimpleLauncher \u2013 HomeCatch\" here, then press Back");
+                } else {
+                    Apps.toast(this, "Couldn't open Accessibility settings");
+                }
+            });
+        }
+        View go = addButton("Go to my home screen", true, () -> {
             Prefs.setBool(this, Prefs.SETUP_DONE, true);
             WhatsNewActivity.markSeen(this);   // a fresh install never gets "What's new"
             Intent home = new Intent(this, MainActivity.class);
             home.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(home);
             finish();
-        }).requestFocus();
+        });
+        (catchButton != null ? catchButton : go).requestFocus();
     }
 
     // ------------------------------------------------------------------ building blocks
