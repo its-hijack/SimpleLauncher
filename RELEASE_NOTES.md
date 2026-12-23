@@ -1,3 +1,36 @@
+SimpleLauncher V1.3 brings the best of SimpleLauncher for Windows to Android: easier getting around with a remote, select-to-change settings, more ways to make your home screen your own, and your own artwork for any app.
+
+## Getting around with a remote
+- **The arrows go where you expect:** the highlight moves to whatever is really next to it, looking along the same row or list first, and it never jumps back round to the top.
+- **Back the way you came:** going back in the direction you came from returns you to where you were.
+- **Up from your first apps** goes to the buttons at the top: the first app to the first button, the second to the second, and so on.
+- **In setup**, Down from the last thing on a step goes to Continue (or to Back from the left-hand edge).
+- **Moving back to the top** scrolls all the way back, so the row names never get lost.
+
+## Select to change
+- **Sizes and the layout only change once you've selected them:** select, then left and right, then select again (or Back) when done. An accent ring shows you're changing it. Moving around never changes anything by accident.
+- **Your own colour:** the rainbow now comes first, above the colour square, and both work the same select-to-change way.
+- **Colour | Picture:** white shows which half you're looking at; the tick shows which one is in use.
+
+## Your home screen, your way
+- **Show app names:** turn the names under your apps off in Settings › Customisation. Names on small tiles also shrink to fit better.
+- **Continue Watching above or below your apps:** choose in Settings › Home screen.
+- **Darken and fit a background picture:** how dark it is (none to a lot), and whether it fills the screen or fits whole with blurred or plain edges.
+
+## Your own artwork and names
+- **Switch it on** in Settings › Customisation › Your own artwork. Then press Menu on an app (or hold it) and choose **Change its artwork or name**.
+- **Pictures from SteamGridDB:** search by name and pick one. Great for games and apps without a TV banner.
+- **Look for artwork for my apps** fills in pictures for everything on your home screen in one go.
+- Uses SimpleLauncher's built-in SteamGridDB key, or add your own free key.
+
+## Fixes
+- **Continue Watching keeps up:** the show you've just watched comes first, next episodes included (they used to drop to the end of the row), and the row refreshes sooner when you come back from Plex or Jellyfin.
+- **Google TV and Android TV:** setup now ends with a **Switch on HomeCatch** button, and SimpleLauncher takes you straight to the right Accessibility setting, including on Android 11 where it's tucked away.
+
+---
+
+# Previously in V1.2
+
 SimpleLauncher V1.2 makes your home screen even more yours: a Recently used row, a far bigger range of sizes, whole-page tiles in the car, and any background colour you like.
 
 ## Recently used

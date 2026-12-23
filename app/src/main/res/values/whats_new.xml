@@ -5,9 +5,11 @@
 -->
 <resources>
     <string-array name="whats_new">
-        <item>Recently used|An optional row of the apps you opened last. Switch it on in Settings › Customisation and choose 4, 6 or 8.</item>
-        <item>Any size you like|App tiles now go from tiny to huge: 15 sizes on TV and phone, and from 10 across to one big tile in Car mode.</item>
-        <item>Whole pages in the car|Car mode shows only whole tiles. The arrows turn a page, and dots show where you are.</item>
-        <item>Your own background colour|Tap + beside the background colours to pick any colour from the spectrum. It\'s kept as a swatch.</item>
+        <item>Easier to get around|The remote\'s arrows go to what\'s really next to you, never jump back round to the top, and take you back where you came from. Up from your first apps goes to the buttons above them.</item>
+        <item>Change it when you mean to|Select a size or choice to change it, then left and right. Select again when you\'re done. The colour picker now starts with the rainbow.</item>
+        <item>Your home, your way|Hide the names under your apps, put Continue Watching above or below them, and darken or fit a background picture.</item>
+        <item>Your own artwork|Switch it on in Settings › Customisation to give any app a new name and a picture from SteamGridDB.</item>
+        <item>Continue Watching keeps up|The show you\'ve just watched comes first, next episodes included.</item>
+        <item>Google TV and Android TV|HomeCatch now takes you straight to the right Accessibility setting, including on Android 11.</item>
     </string-array>
 </resources>

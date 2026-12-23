@@ -76,7 +76,8 @@ The Windows version lives in `htpc/` and is released separately, so TVs never se
 - **Every push** that touches `htpc/` builds it too (no release) and keeps the installer on the run's page
   under Artifacts, so you can try a build before publishing it.
 - **Artwork key (optional):** add a SteamGridDB API key as the repository secret `SGDB_API_KEY` and it's
-  built in. Without it, people add their own key in Settings › Home screen.
+  built in (the Android app's "Build and release" uses the same secret). Without it, people add their own key
+  in Settings › Home screen on Windows, or Settings › Customisation › Your own artwork on Android.
 - **How PCs get the update:** Settings › Information › Software update looks for the newest `htpc-`
   release, downloads the installer and runs it quietly, then SimpleLauncher reopens.
 - **Built with** C# / .NET 8 (WPF), as one self-contained file, wrapped in an Inno Setup installer

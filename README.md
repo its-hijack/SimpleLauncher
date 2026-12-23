@@ -49,7 +49,7 @@ for devices that have been tested, so nothing can go wrong on the rest.
   Hold an app on the home screen and drag it to move it, and use the Recent apps button (top right) to
   jump back to an app. Background pictures can be picked straight from a USB stick.
 
-**Current version: V1.2** (build 201226-5.0).
+**Current version: V1.3** (build 231226-6.0).
 
 ### Android car head units
 
