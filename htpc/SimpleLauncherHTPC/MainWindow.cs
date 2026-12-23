@@ -27,6 +27,11 @@ namespace SimpleLauncherHTPC
         public virtual void Hidden() { }
         /// <summary>What to highlight when the screen opens. Null: the first thing on it.</summary>
         public virtual IInputElement FirstFocus => null;
+        /// <summary>
+        /// Moving off the edge of this screen's scrolling area, with nothing further that way inside it:
+        /// where to go instead. Null: the nearest thing that way on the screen (or stay put).
+        /// </summary>
+        public virtual IInputElement Escape(FrameworkElement from, FocusNavigationDirection dir) => null;
     }
 
     public class MainWindow : Window
@@ -50,6 +55,9 @@ namespace SimpleLauncherHTPC
         bool desktopMode;
         DateTime launchedAt = DateTime.MinValue;
         IntPtr hwnd;
+        Point lastMouse = new Point(-100, -100);
+        FrameworkElement navFrom, navTo;
+        FocusNavigationDirection navDir;
 
         public View Current => stack.Count > 0 ? stack[stack.Count - 1] : null;
         public bool OverlayOpen => overlayHost.Visibility == Visibility.Visible;
@@ -104,6 +112,13 @@ namespace SimpleLauncherHTPC
             ApplyBackground();
 
             PreviewKeyDown += OnKey;
+            // Keys, a remote or a controller hide the pointer; moving the mouse brings it back.
+            PreviewMouseMove += (s, e) =>
+            {
+                var p = e.GetPosition(this);
+                if (Clickable.KeysMode && (Math.Abs(p.X - lastMouse.X) > 3 || Math.Abs(p.Y - lastMouse.Y) > 3)) KeysMode(false);
+                lastMouse = p;
+            };
             PreviewMouseDown += (s, e) =>
             {
                 if (e.ChangedButton == MouseButton.XButton1)
@@ -116,13 +131,25 @@ namespace SimpleLauncherHTPC
             {
                 desktopMode = false;
                 pad.Active = true;
-                // Back from an app: the Recently used row may have changed.
-                if (Current is HomeView && !OverlayOpen && Settings.Current.ShowRecent) Refresh();
+                // Back from an app: Recently used and Continue Watching may have changed.
+                if (Current is HomeView home && !OverlayOpen)
+                {
+                    if (Settings.Current.ShowRecent) Refresh();
+                    if (Settings.Current.ContinueWatching) home.RefreshWatching();
+                }
             };
             Deactivated += (s, e) => pad.Active = false;
 
-            pad.Move += Navigate;
-            pad.Select += () => (Keyboard.FocusedElement as Clickable)?.Click();
+            pad.Move += d =>
+            {
+                KeysMode(true);
+                Navigate(d);
+            };
+            pad.Select += () =>
+            {
+                KeysMode(true);
+                (Keyboard.FocusedElement as Clickable)?.Click();
+            };
             pad.GoBack += GoBack;
             pad.Options += () =>
             {
@@ -254,6 +281,12 @@ namespace SimpleLauncherHTPC
 
         public void GoBack()
         {
+            // Changing a slider or choice: Back just stops changing it.
+            if (!OverlayOpen && Keyboard.FocusedElement is Clickable engaged && engaged.Engaged)
+            {
+                engaged.SetEngaged(false);
+                return;
+            }
             if (OverlayOpen)
             {
                 CloseOverlay();
@@ -271,10 +304,12 @@ namespace SimpleLauncherHTPC
         {
             if (Current == null) return;
             string tag = focusTag ?? (Keyboard.FocusedElement as FrameworkElement)?.Tag as string;
-            Present(Current, false, tag);
+            // Still changing a slider or choice that laid the screen out again: carry on changing it.
+            bool engaged = focusTag == null && Keyboard.FocusedElement is Clickable c && c.Engaged;
+            Present(Current, false, tag, engaged);
         }
 
-        void Present(View v, bool animate, string focusTag = null)
+        void Present(View v, bool animate, string focusTag = null, bool engaged = false)
         {
             v.Host = this;
             v.Children.Clear();
@@ -304,6 +339,7 @@ namespace SimpleLauncherHTPC
                 if (target != null)
                 {
                     target.Focus();
+                    if (engaged && target is Clickable tc && tc.NeedsEngage) tc.SetEngaged(true);
                     if (target is TextBox tb) tb.CaretIndex = tb.Text.Length;
                 }
                 else FocusFirst();
@@ -344,6 +380,7 @@ namespace SimpleLauncherHTPC
         {
             var focused = Keyboard.FocusedElement as DependencyObject;
             bool inText = focused is TextBox;
+            if (!inText && e.Key != Key.LeftCtrl && e.Key != Key.RightCtrl && e.Key != Key.LeftAlt && e.Key != Key.System) KeysMode(true);
             switch (e.Key)
             {
                 case Key.Escape:
@@ -372,32 +409,32 @@ namespace SimpleLauncherHTPC
                 case Key.Left:
                 case Key.Right:
                     if (inText) return;
-                    if (focused is Clickable sl && sl.Steer != null && sl.Steer(e.Key == Key.Left ? FocusNavigationDirection.Left : FocusNavigationDirection.Right))
-                    {
-                        e.Handled = true;
-                        return;
-                    }
-                    if (focused is Clickable c && c.Adjust != null && c.Adjust(e.Key == Key.Left ? -1 : 1))
-                    {
-                        e.Handled = true;
-                        return;
-                    }
                     e.Handled = true;
-                    Navigate(e.Key == Key.Left ? FocusNavigationDirection.Left : FocusNavigationDirection.Right, true);
+                    Navigate(e.Key == Key.Left ? FocusNavigationDirection.Left : FocusNavigationDirection.Right);
                     return;
                 case Key.Up:
                 case Key.Down:
                     e.Handled = true;
-                    if (focused is Clickable su && su.Steer != null && su.Steer(e.Key == Key.Up ? FocusNavigationDirection.Up : FocusNavigationDirection.Down)) return;
-                    Navigate(e.Key == Key.Up ? FocusNavigationDirection.Up : FocusNavigationDirection.Down, true);
+                    Navigate(e.Key == Key.Up ? FocusNavigationDirection.Up : FocusNavigationDirection.Down);
                     return;
             }
         }
 
-        public void Navigate(FocusNavigationDirection dir) => Navigate(dir, false);
+        /// <summary>Keys and controllers hide the pointer (and hovering stops moving the highlight) until the mouse moves.</summary>
+        void KeysMode(bool on)
+        {
+            if (Clickable.KeysMode == on) return;
+            Clickable.KeysMode = on;
+            Mouse.OverrideCursor = on ? Cursors.None : null;
+            if (on) lastMouse = Mouse.GetPosition(this);
+        }
 
-        /// <summary>fromKeys: the keyboard handler has already offered the press to Steer.</summary>
-        void Navigate(FocusNavigationDirection dir, bool fromKeys)
+        /// <summary>
+        /// An arrow key or controller direction. A slider or choice you're changing uses left and right itself;
+        /// otherwise the highlight moves to the nearest thing that way. It never wraps round to the other end,
+        /// it looks inside the same scrolling area first, and going back the way you came returns you to where you were.
+        /// </summary>
+        public void Navigate(FocusNavigationDirection dir)
         {
             var focused = Keyboard.FocusedElement as UIElement;
             DependencyObject scope = OverlayOpen ? (DependencyObject)overlay : stage;
@@ -407,12 +444,145 @@ namespace SimpleLauncherHTPC
                 else FocusFirst();
                 return;
             }
-            if (focused is Clickable st && st.Steer != null && !fromKeys && st.Steer(dir)) return;
-            if (focused is Clickable cl && (dir == FocusNavigationDirection.Left || dir == FocusNavigationDirection.Right) && cl.Adjust != null)
+            bool sideways = dir == FocusNavigationDirection.Left || dir == FocusNavigationDirection.Right;
+            if (focused is Clickable cl)
             {
-                if (cl.Adjust(dir == FocusNavigationDirection.Left ? -1 : 1)) return;
+                bool live = !cl.NeedsEngage || cl.Engaged;
+                if (live && cl.Steer != null && cl.Steer(dir)) return;
+                if (live && sideways && cl.Adjust != null && cl.Adjust(dir == FocusNavigationDirection.Left ? -1 : 1)) return;
+                if (cl.Engaged)
+                {
+                    if (sideways) return;          // changing it: left and right stay here
+                    cl.SetEngaged(false);          // up or down: done changing it, move on
+                }
             }
-            focused.MoveFocus(new TraversalRequest(dir));
+            if (!(focused is FrameworkElement from)) return;
+
+            // Back the way you came: return to where you were.
+            if (navTo == from && navFrom != null && dir == Opposite(navDir) && navFrom.IsVisible && IsInside(navFrom, scope))
+            {
+                var back = navFrom;
+                MoveTo(from, back, dir);
+                return;
+            }
+            var root = (Visual)scope;
+            var all = Descendants(scope).OfType<FrameworkElement>()
+                .Where(f => f != from && (f is Clickable || f is TextBox) && f.Focusable && f.IsVisible && f.IsEnabled)
+                .ToList();
+            var fromRect = BoundsOf(from, root);
+            // Inside the same scrolling area (innermost first), then the screen's own idea, then anywhere.
+            foreach (var area in ScrollAreas(from))
+            {
+                var inside = Best(fromRect, all.Where(f => IsInside(f, area)), dir, root);
+                if (inside != null)
+                {
+                    MoveTo(from, inside, dir);
+                    return;
+                }
+            }
+            if (!OverlayOpen && Current?.Escape(from, dir) is FrameworkElement escape && escape.IsVisible)
+            {
+                MoveTo(from, escape, dir);
+                return;
+            }
+            var best = Best(fromRect, all, dir, root);
+            if (best != null) MoveTo(from, best, dir);
+        }
+
+        void MoveTo(FrameworkElement from, FrameworkElement to, FocusNavigationDirection dir)
+        {
+            navFrom = from;
+            navTo = to;
+            navDir = dir;
+            to.Focus();
+        }
+
+        static FocusNavigationDirection Opposite(FocusNavigationDirection d) =>
+            d == FocusNavigationDirection.Up ? FocusNavigationDirection.Down
+            : d == FocusNavigationDirection.Down ? FocusNavigationDirection.Up
+            : d == FocusNavigationDirection.Left ? FocusNavigationDirection.Right : FocusNavigationDirection.Left;
+
+        static IEnumerable<ScrollViewer> ScrollAreas(DependencyObject e)
+        {
+            for (var d = e; d != null; d = VisualTreeHelper.GetParent(d) ?? LogicalTreeHelper.GetParent(d))
+            {
+                if (d is ScrollViewer sv) yield return sv;
+            }
+        }
+
+        /// <summary>Where an element is on screen (in the given root's coordinates), ignoring the lift on a highlighted tile.</summary>
+        public static Rect BoundsOf(UIElement e, Visual root)
+        {
+            try
+            {
+                var r = e.TransformToAncestor(root).TransformBounds(new Rect(e.RenderSize));
+                if (e is Clickable c && c.Lift && c.IsKeyboardFocused)
+                {
+                    // Undo the 1.07 lift and the 6px rise so it lines up with its neighbours.
+                    double w = r.Width / 1.07, h = r.Height / 1.07;
+                    r = new Rect(r.X + (r.Width - w) / 2, r.Y + (r.Height - h) / 2 + 6, w, h);
+                }
+                return r;
+            }
+            catch
+            {
+                return Rect.Empty;
+            }
+        }
+
+        /// <summary>
+        /// The nearest element that way: the gap in that direction counts most, then how far it's off to the side
+        /// (anything lined up with you wins over something diagonal).
+        /// </summary>
+        static FrameworkElement Best(Rect from, IEnumerable<FrameworkElement> candidates, FocusNavigationDirection dir, Visual root)
+        {
+            FrameworkElement best = null;
+            double bestScore = double.MaxValue;
+            double fcx = from.X + from.Width / 2, fcy = from.Y + from.Height / 2;
+            foreach (var c in candidates)
+            {
+                var r = BoundsOf(c, root);
+                if (r.IsEmpty || r.Width < 1 || r.Height < 1) continue;
+                double cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
+                double gap, side, overlap;
+                switch (dir)
+                {
+                    case FocusNavigationDirection.Down:
+                        if (cy <= fcy + 2 || r.Bottom <= from.Bottom - 1) continue;
+                        gap = Math.Max(0, r.Top - from.Bottom);
+                        overlap = Math.Min(from.Right, r.Right) - Math.Max(from.Left, r.Left);
+                        side = overlap > 0 ? 0 : -overlap;
+                        break;
+                    case FocusNavigationDirection.Up:
+                        if (cy >= fcy - 2 || r.Top >= from.Top + 1) continue;
+                        gap = Math.Max(0, from.Top - r.Bottom);
+                        overlap = Math.Min(from.Right, r.Right) - Math.Max(from.Left, r.Left);
+                        side = overlap > 0 ? 0 : -overlap;
+                        break;
+                    case FocusNavigationDirection.Right:
+                        if (cx <= fcx + 2 || r.Right <= from.Right - 1) continue;
+                        gap = Math.Max(0, r.Left - from.Right);
+                        overlap = Math.Min(from.Bottom, r.Bottom) - Math.Max(from.Top, r.Top);
+                        side = overlap > 0 ? 0 : -overlap;
+                        break;
+                    default:
+                        if (cx >= fcx - 2 || r.Left >= from.Left + 1) continue;
+                        gap = Math.Max(0, from.Left - r.Right);
+                        overlap = Math.Min(from.Bottom, r.Bottom) - Math.Max(from.Top, r.Top);
+                        side = overlap > 0 ? 0 : -overlap;
+                        break;
+                }
+                bool vertical = dir == FocusNavigationDirection.Up || dir == FocusNavigationDirection.Down;
+                // Tie-break on how far the centres are apart sideways, so Down picks the one most nearly below.
+                double drift = vertical ? Math.Abs(cx - fcx) : Math.Abs(cy - fcy);
+                double score = gap + side * 4 + drift * 0.05;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = c;
+                }
+            }
+            return best;
         }
 
         static bool IsInside(DependencyObject child, DependencyObject parent)

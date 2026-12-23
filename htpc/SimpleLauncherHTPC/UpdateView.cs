@@ -89,7 +89,7 @@ namespace SimpleLauncherHTPC
             left.Children.Add(new Border
             {
                 Background = Ui.B(Ui.Panel), CornerRadius = new CornerRadius(14), Padding = new Thickness(22, 18, 22, 18),
-                Child = Ui.Scroll(notesBox)
+                Child = Ui.Scroll(notesBox, false, false)
             });
             page.Children.Add(left);
 

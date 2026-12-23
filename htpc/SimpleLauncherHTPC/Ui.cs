@@ -28,6 +28,25 @@ namespace SimpleLauncherHTPC
         public Func<FocusNavigationDirection, bool> Steer;
         public Action<bool> Highlighted;
         public bool Lift;
+
+        /// <summary>
+        /// Sliders and choices: select to start changing it (left and right then change it), select again when done.
+        /// Until then the arrows move around as usual, so you can always leave.
+        /// </summary>
+        public bool NeedsEngage;
+        public bool Engaged { get; private set; }
+        public Action<bool> EngagedChanged;
+
+        public void SetEngaged(bool on)
+        {
+            if (Engaged == on) return;
+            Engaged = on;
+            EngagedChanged?.Invoke(on);
+            Show(IsKeyboardFocused);
+        }
+
+        /// <summary>True while you're using the keyboard, a remote or a controller: the pointer is hidden and hovering doesn't move the highlight.</summary>
+        public static bool KeysMode;
         public Brush NormalBackground = Brushes.Transparent, FocusBackground;
         public Brush NormalBorder = Brushes.Transparent, FocusBorder;
 
@@ -53,7 +72,8 @@ namespace SimpleLauncherHTPC
 
             MouseEnter += (s, e) =>
             {
-                if (!IsEnabled || IsKeyboardFocused) return;
+                // While you're using keys or a controller, things sliding under a resting pointer mustn't steal the highlight.
+                if (!IsEnabled || IsKeyboardFocused || KeysMode) return;
                 fromMouse = true;
                 Focus();
                 fromMouse = false;
@@ -87,7 +107,15 @@ namespace SimpleLauncherHTPC
                 Show(true);
                 if (!fromMouse) BringIntoView(new Rect(-40, -40, ActualWidth + 80, ActualHeight + 80));
             };
-            LostKeyboardFocus += (s, e) => Show(false);
+            LostKeyboardFocus += (s, e) =>
+            {
+                if (Engaged)
+                {
+                    Engaged = false;
+                    EngagedChanged?.Invoke(false);
+                }
+                Show(false);
+            };
             Loaded += (s, e) => Show(IsKeyboardFocused);
         }
 
@@ -98,7 +126,7 @@ namespace SimpleLauncherHTPC
         void Show(bool on)
         {
             Background = on && FocusBackground != null ? FocusBackground : NormalBackground;
-            BorderBrush = on && FocusBorder != null ? FocusBorder : NormalBorder;
+            BorderBrush = on && Engaged ? Ui.B(Ui.Accent) : on && FocusBorder != null ? FocusBorder : NormalBorder;
             Highlighted?.Invoke(on);
             if (!Lift) return;
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
@@ -417,11 +445,13 @@ namespace SimpleLauncherHTPC
                 Draw();
                 set(current);
             }
-            row.Clicked += () => Change((current + 1) % options.Length);
+            // Select to start changing it, left and right to pick, select again when done.
+            row.NeedsEngage = true;
+            row.Clicked += () => row.SetEngaged(!row.Engaged);
             row.Adjust = d =>
             {
                 int to = current + d;
-                if (to < 0 || to >= options.Length) return false;
+                if (to < 0 || to >= options.Length) return true;   // at the end: stay put
                 Change(to);
                 return true;
             };
@@ -441,21 +471,26 @@ namespace SimpleLauncherHTPC
         public static Clickable Steps(string title, int value, Action<int> set) =>
             Steps(title, value, 5, i => SizeNames[i], set);
 
-        /// <summary>Any number of steps: a row of dots and the step's name. Left and right change it; so does clicking a dot.</summary>
+        /// <summary>
+        /// Any number of steps: a row of dots and the step's name. Select it to start changing it, left and right
+        /// to change it, select again when done (or move up or down). Clicking a dot changes it straight away.
+        /// </summary>
         public static Clickable Steps(string title, int value, int count, Func<int, string> nameOf, Action<int> set)
         {
             int current = Clamp(value, count);
             bool many = count > 6;
             var name = T(nameOf(current), 14, Colors.White, FontWeights.SemiBold);
-            name.Width = many ? 140 : 74;
+            name.Width = many ? 126 : 74;
             name.TextAlignment = TextAlignment.Right;
             var dots = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var bars = new List<Border>();
             for (int i = 0; i < count; i++)
             {
                 int idx = i;
-                var b = new Border { Width = many ? 12 : 22, Height = 8, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, many ? 4 : 5, 0) };
-                b.MouseLeftButtonUp += (s, e) =>
+                // A taller, see-through hit area round each dot, so they're easy to click.
+                var b = new Border { Width = many ? 10 : 22, Height = 8, CornerRadius = new CornerRadius(4) };
+                var hit = new Border { Background = Brushes.Transparent, Padding = new Thickness(0, 8, many ? 3 : 5, 8), Child = b };
+                hit.MouseLeftButtonUp += (s, e) =>
                 {
                     e.Handled = true;
                     current = idx;
@@ -463,8 +498,10 @@ namespace SimpleLauncherHTPC
                     set(current);
                 };
                 bars.Add(b);
-                dots.Children.Add(b);
+                dots.Children.Add(hit);
             }
+            var titles = Titles(title, "Select to change");
+            var hint = (TextBlock)titles.Children[1];
             void Draw()
             {
                 for (int i = 0; i < count; i++) bars[i].Background = B(i <= current ? Accent : Track);
@@ -474,22 +511,23 @@ namespace SimpleLauncherHTPC
             var right = new StackPanel { Orientation = Orientation.Horizontal };
             right.Children.Add(dots);
             right.Children.Add(name);
-            var row = RowShell(Titles(title, "Left and right to change"), right);
+            var row = RowShell(titles, right);
+            row.NeedsEngage = true;
+            row.EngagedChanged = on =>
+            {
+                hint.Text = on ? "Left and right to change · select when done" : "Select to change";
+                hint.Foreground = B(on ? Accent : Dim);
+            };
             row.Adjust = d =>
             {
                 int to = current + d;
-                if (to < 0 || to > count - 1) return false;
+                if (to < 0 || to > count - 1) return true;   // at the end: stay put
                 current = to;
                 Draw();
                 set(current);
                 return true;
             };
-            row.Clicked += () =>
-            {
-                current = (current + 1) % count;
-                Draw();
-                set(current);
-            };
+            row.Clicked += () => row.SetEngaged(!row.Engaged);
             return row;
         }
 
@@ -560,29 +598,37 @@ namespace SimpleLauncherHTPC
             return c;
         }
 
-        /// <summary>Two or more segments, like Colour | Picture. The one in use: white with a tick. Highlighted: an accent ring.</summary>
-        public static StackPanel Segments(string[] names, int chosen, Action<int> pick, string tagPrefix)
+        /// <summary>
+        /// Two or more segments, like Colour | Picture. White: the one you're looking at. A tick: the one in use.
+        /// Highlighted: an accent ring.
+        /// </summary>
+        public static StackPanel Segments(string[] names, int shown, int inUse, Action<int> pick, string tagPrefix)
         {
             var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
             var holder = new Border { Background = B(A(0xFFFFFF, 0.06)), CornerRadius = new CornerRadius(12), Padding = new Thickness(4), Child = bar };
             for (int i = 0; i < names.Length; i++)
             {
                 int idx = i;
-                bool on = i == chosen;
+                bool on = i == shown;
                 var row = new StackPanel { Orientation = Orientation.Horizontal };
-                if (on)
+                if (i == inUse)
                 {
-                    var tick = Icon(TickIcon, 12, Bg, 3);
-                    tick.Margin = new Thickness(0, 0, 7, 0);
+                    var tick = new Border
+                    {
+                        Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = B(Accent), Margin = new Thickness(0, 0, 8, 0),
+                        VerticalAlignment = VerticalAlignment.Center, Child = Icon(TickIcon, 10, Colors.White, 3)
+                    };
                     row.Children.Add(tick);
                 }
                 var t = T(names[i], 14, on ? Bg : C(0xC9CFDA), FontWeights.Medium);
+                t.VerticalAlignment = VerticalAlignment.Center;
                 row.Children.Add(t);
                 var c = new Clickable
                 {
                     Child = row, Padding = new Thickness(18, 8, 18, 9), CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(2),
                     NormalBackground = on ? B(Colors.White) : Brushes.Transparent, FocusBorder = B(Accent), Tag = tagPrefix + i, Margin = new Thickness(0, 0, 4, 0)
                 };
+                System.Windows.Automation.AutomationProperties.SetName(c, names[i] + (on ? ", showing" : "") + (i == inUse ? ", in use" : ""));
                 c.Background = c.NormalBackground;
                 c.Clicked += () => pick(idx);
                 bar.Children.Add(c);
@@ -663,13 +709,15 @@ namespace SimpleLauncherHTPC
             if (updater) inner.Children.Add(UpdaterArt(w, h));
             else if (art == null)
             {
-                var mark = T(name.ToUpperInvariant(), Math.Max(13, Math.Min(20, w / 9)), Colors.White, FontWeights.Bold);
+                // Scales with the tile, so the name fits on the smallest tiles too.
+                double room = Math.Min(10, w / 14);
+                var mark = T(name.ToUpperInvariant(), Math.Max(7, Math.Min(20, w / 9)), Colors.White, FontWeights.Bold);
                 mark.HorizontalAlignment = HorizontalAlignment.Center;
                 mark.VerticalAlignment = VerticalAlignment.Center;
                 mark.TextAlignment = TextAlignment.Center;
                 mark.TextWrapping = TextWrapping.Wrap;
-                mark.Margin = new Thickness(10);
-                mark.MaxHeight = h - 16;
+                mark.Margin = new Thickness(room);
+                mark.MaxHeight = Math.Max(8, h - 6 - 2 * room);
                 inner.Children.Add(mark);
             }
             if (badge != null)
@@ -697,8 +745,8 @@ namespace SimpleLauncherHTPC
             {
                 Width = w,
                 Height = h,
-                CornerRadius = new CornerRadius(10),
-                BorderThickness = new Thickness(3),
+                CornerRadius = new CornerRadius(Math.Min(10, w / 8)),
+                BorderThickness = new Thickness(w < 90 ? 2 : 3),
                 Lift = true,
                 FocusBorder = B(Colors.White),
                 Child = inner,
@@ -712,9 +760,9 @@ namespace SimpleLauncherHTPC
             if (click != null) tile.Clicked += click;
             if (menu != null) tile.MenuRequested += menu;
 
-            var label = T(name, 13, faded ? Dim : C(0xC9CFDA));
+            var label = T(name, Math.Max(10, Math.Min(13, w / 7)), faded ? Dim : C(0xC9CFDA));
             label.Width = w;
-            label.Margin = new Thickness(2, 9, 0, 0);
+            label.Margin = new Thickness(2, w < 90 ? 5 : 9, 0, 0);
             tile.Highlighted = on => label.Foreground = B(on ? Colors.White : faded ? Dim : C(0xC9CFDA));
 
             var sp = new StackPanel { Width = w };
@@ -784,17 +832,24 @@ namespace SimpleLauncherHTPC
             return outer;
         }
 
-        public static ScrollViewer Scroll(UIElement content, bool horizontal = false)
+        /// <summary>
+        /// A scrolling area. The room around the content (for tiles that lift and glow) sits inside the scrolling
+        /// area's edges, so nothing near an edge gets cut off. bleed: the area reaches out past its place into the
+        /// space around it by that room, so the content still lines up with everything else; off for areas drawn
+        /// inside a box.
+        /// </summary>
+        public static ScrollViewer Scroll(UIElement content, bool horizontal = false, bool bleed = true)
         {
+            var room = horizontal ? new Thickness(40, 30, 40, 30) : new Thickness(40, 26, 40, 30);
+            if (!bleed) room = new Thickness(14);
             return new ScrollViewer
             {
-                Content = content,
+                Content = new Border { Padding = room, Child = content, Background = Brushes.Transparent },
                 VerticalScrollBarVisibility = horizontal ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden,
                 HorizontalScrollBarVisibility = horizontal ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Disabled,
                 Focusable = false,
                 CanContentScroll = false,
-                Padding = new Thickness(40, 30, 40, 30),
-                Margin = new Thickness(-40, -30, -40, -30)
+                Margin = bleed ? new Thickness(-room.Left, -room.Top, -room.Right, -room.Bottom) : new Thickness(0)
             };
         }
 

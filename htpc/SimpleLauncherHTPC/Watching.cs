@@ -24,7 +24,7 @@ namespace SimpleLauncherHTPC
         public static string Message { get; private set; } = "Loading…";
         static DateTime loaded = DateTime.MinValue;
 
-        public static bool Stale => (DateTime.Now - loaded).TotalSeconds > 60;
+        public static bool Stale => (DateTime.Now - loaded).TotalSeconds > 15;
 
         public static async Task RefreshAsync()
         {
@@ -39,9 +39,27 @@ namespace SimpleLauncherHTPC
                 return;
             }
             var results = await Task.WhenAll(tasks);
+            // Each service already lists its items newest first; this keeps that order and merges the two by time.
             Items = results.SelectMany(r => r.items).OrderByDescending(i => i.LastViewed).Take(16).ToList();
             Message = results.Select(r => r.error).FirstOrDefault(e => e != null) ?? "Nothing to continue right now.";
             loaded = DateTime.Now;
+        }
+
+        /// <summary>
+        /// Keeps a service's own order (newest first) when merging. The next episode of a show you've just finished
+        /// has no "last watched" time of its own, so it takes the time of the newest item after it in the list
+        /// rather than sinking to the end.
+        /// </summary>
+        public static void KeepOrder(List<Item> list)
+        {
+            long newest = 0;
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                newest = Math.Max(newest, list[i].LastViewed);
+                list[i].LastViewed = newest;
+            }
+            // Ties (the time borrowed above) keep the service's order: a small nudge for earlier items.
+            for (int i = 0; i < list.Count; i++) list[i].LastViewed = list[i].LastViewed * 100 + (99 - Math.Min(99, i));
         }
 
         public static void Forget()

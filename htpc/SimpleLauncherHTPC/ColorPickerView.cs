@@ -73,7 +73,8 @@ namespace SimpleLauncherHTPC
             cols.Children.Add(left);
 
             // ---- right: the square, the rainbow and the buttons
-            var right = new StackPanel { Width = SqW, HorizontalAlignment = HorizontalAlignment.Left };
+            // No fixed width: the square and rainbow (with their highlight ring and knobs) always fit whole.
+            var right = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(14, 0, 0, 0) };
             var top = new Grid { Margin = new Thickness(0, 0, 0, 12) };
             top.Children.Add(Ui.T("Pick a colour", 18, Colors.White, FontWeights.Medium));
             var hexRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -86,43 +87,7 @@ namespace SimpleLauncherHTPC
             top.Children.Add(hexRow);
             right.Children.Add(top);
 
-            // The square: white to the colour across, and darker going down.
-            var sq = new Grid { Width = SqW, Height = SqH };
-            hueFill = new Border { CornerRadius = new CornerRadius(12) };
-            sq.Children.Add(hueFill);
-            sq.Children.Add(new Border { CornerRadius = new CornerRadius(12), Background = new LinearGradientBrush(Ui.A(0x000000, 0), Ui.A(0x000000, 1), 90) });
-            squareKnobs = new Canvas();
-            squareKnob = Knob(26);
-            squareKnobs.Children.Add(squareKnob);
-            sq.Children.Add(squareKnobs);
-            square = new Clickable { Child = sq, CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(3), FocusBorder = Ui.B(Colors.White), Tag = "square", Cursor = Cursors.Cross };
-            square.Steer = d =>
-            {
-                double ns = sat, nv = val;
-                if (d == FocusNavigationDirection.Left) ns -= 0.05;
-                else if (d == FocusNavigationDirection.Right) ns += 0.05;
-                else if (d == FocusNavigationDirection.Up) nv += 0.05;
-                else if (d == FocusNavigationDirection.Down) nv -= 0.05;
-                if (ns < -0.001 || ns > 1.001 || nv < -0.001 || nv > 1.001) return false;   // at the edge: move away
-                sat = Clamp01(ns);
-                val = Clamp01(nv);
-                Update();
-                return true;
-            };
-            square.Clicked += () =>
-            {
-                if (mouseDown) { mouseDown = false; return; }
-                hueBar.Focus();
-            };
-            Drag(square, p =>
-            {
-                sat = Clamp01(p.X / SqW);
-                val = Clamp01(1 - p.Y / SqH);
-                Update();
-            });
-            right.Children.Add(square);
-
-            // The rainbow: which colour.
+            // First the rainbow (which colour), then the square (how strong and how bright): pick a colour, then its shade.
             var hb = new Grid { Width = SqW, Height = HueH };
             var rainbow = new GradientStopCollection();
             for (int i = 0; i <= 6; i++) rainbow.Add(new GradientStop(FromHsv(i * 60, 1, 1), i / 6.0));
@@ -131,7 +96,12 @@ namespace SimpleLauncherHTPC
             hueKnob = Knob(30);
             hueKnobs.Children.Add(hueKnob);
             hb.Children.Add(hueKnobs);
-            hueBar = new Clickable { Child = hb, CornerRadius = new CornerRadius(HueH / 2 + 3), BorderThickness = new Thickness(3), FocusBorder = Ui.B(Colors.White), Tag = "hue", Margin = new Thickness(0, 14, 0, 0), Cursor = Cursors.Cross };
+            hueBar = new Clickable
+            {
+                Child = hb, CornerRadius = new CornerRadius(HueH / 2 + 3), BorderThickness = new Thickness(3), FocusBorder = Ui.B(Colors.White),
+                Tag = "hue", Margin = new Thickness(0, 0, 0, 16), Cursor = Cursors.Cross, NeedsEngage = true, HorizontalAlignment = HorizontalAlignment.Left
+            };
+            // Selected: left and right change the colour. Up or down: done, move on.
             hueBar.Steer = d =>
             {
                 if (d == FocusNavigationDirection.Left || d == FocusNavigationDirection.Right)
@@ -145,8 +115,9 @@ namespace SimpleLauncherHTPC
             hueBar.Clicked += () =>
             {
                 if (mouseDown) { mouseDown = false; return; }
-                use.Focus();
+                hueBar.SetEngaged(!hueBar.Engaged);
             };
+            hueBar.EngagedChanged = _ => UpdateHint();
             Drag(hueBar, p =>
             {
                 hue = Clamp01(p.X / SqW) * 359.9;
@@ -154,11 +125,53 @@ namespace SimpleLauncherHTPC
             });
             right.Children.Add(hueBar);
 
+            // The square: white to the colour across, and darker going down.
+            var sq = new Grid { Width = SqW, Height = SqH };
+            hueFill = new Border { CornerRadius = new CornerRadius(12) };
+            sq.Children.Add(hueFill);
+            sq.Children.Add(new Border { CornerRadius = new CornerRadius(12), Background = new LinearGradientBrush(Ui.A(0x000000, 0), Ui.A(0x000000, 1), 90) });
+            squareKnobs = new Canvas();
+            squareKnob = Knob(26);
+            squareKnobs.Children.Add(squareKnob);
+            sq.Children.Add(squareKnobs);
+            square = new Clickable
+            {
+                Child = sq, CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(3), FocusBorder = Ui.B(Colors.White), Tag = "square",
+                Cursor = Cursors.Cross, NeedsEngage = true, HorizontalAlignment = HorizontalAlignment.Left
+            };
+            // Selected: all four arrows change the shade (stopping at the edges). Select again when done.
+            square.Steer = d =>
+            {
+                if (d == FocusNavigationDirection.Left) sat -= 0.05;
+                else if (d == FocusNavigationDirection.Right) sat += 0.05;
+                else if (d == FocusNavigationDirection.Up) val += 0.05;
+                else val -= 0.05;
+                sat = Clamp01(sat);
+                val = Clamp01(val);
+                Update();
+                return true;
+            };
+            square.Clicked += () =>
+            {
+                if (mouseDown) { mouseDown = false; return; }
+                square.SetEngaged(!square.Engaged);
+            };
+            square.EngagedChanged = _ => UpdateHint();
+            Drag(square, p =>
+            {
+                sat = Clamp01(p.X / SqW);
+                val = Clamp01(1 - p.Y / SqH);
+                Update();
+            });
+            right.Children.Add(square);
+
             var foot = new Grid { Margin = new Thickness(0, 20, 0, 0) };
             foot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             foot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var hint = Ui.Wrap("Arrows change it, Enter moves on. Mouse: click or drag.", 13, Ui.Label);
+            hint = Ui.Wrap("", 13, Ui.Label);
             hint.VerticalAlignment = VerticalAlignment.Center;
+            hint.Margin = new Thickness(0, 0, 16, 0);
+            UpdateHint();
             foot.Children.Add(hint);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal };
             var cancel = Ui.Pill("Cancel", () => Host.GoBack());
@@ -177,7 +190,18 @@ namespace SimpleLauncherHTPC
             Update();
         }
 
-        public override IInputElement FirstFocus => square;
+        public override IInputElement FirstFocus => hueBar;
+
+        TextBlock hint;
+
+        void UpdateHint()
+        {
+            if (hint == null) return;
+            hint.Text = hueBar.Engaged ? "Left and right change the colour. Select when done."
+                : square.Engaged ? "The arrows change the shade. Select when done."
+                : "Select the rainbow or the square to change it. Mouse: click or drag.";
+            hint.Foreground = Ui.B(hueBar.Engaged || square.Engaged ? Ui.Accent : Ui.Label);
+        }
 
         static Border Knob(double size) => new Border
         {
@@ -207,13 +231,14 @@ namespace SimpleLauncherHTPC
         FrameworkElement AccentSample()
         {
             var g = new Grid { Background = Ui.B(Ui.BgColour) };
-            var sp = new StackPanel { Margin = new Thickness(22, 22, 22, 0) };
+            // Room round the glow, so the box doesn't cut it off.
+            var sp = new StackPanel { Margin = new Thickness(36, 36, 20, 0) };
             var tiles = new StackPanel { Orientation = Orientation.Horizontal };
             for (int i = 0; i < 3; i++)
             {
                 tiles.Children.Add(new Border
                 {
-                    Width = 96, Height = 54, CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 14, 0),
+                    Width = 84, Height = 47, CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 16, 0),
                     Background = new LinearGradientBrush(Ui.C(0x2B3550), Ui.C(0x151A26), 45),
                     BorderBrush = i == 0 ? Brushes.White : null, BorderThickness = new Thickness(i == 0 ? 3 : 0), Tag = i == 0 ? "glow" : null
                 });

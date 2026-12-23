@@ -241,6 +241,7 @@ namespace SimpleLauncherHTPC
                     {
                         if (m != null) items.Add(ToItem(m, srv));
                     }
+                    Watching.KeepOrder(items);   // Plex's order: the show you've just watched first, next episodes included
                     return items;
                 }
                 catch

@@ -1,4 +1,31 @@
-SimpleLauncher for Windows V1.2 brings the look and features of SimpleLauncher V1.2 on Android to your PC: a new Customisation page, any colour you like, a much wider range of app sizes, an optional Recently used row, and updates that look after themselves.
+Build 231226-2.1 makes SimpleLauncher for Windows much nicer to get around with a keyboard, remote or controller, and fixes the things you spotted in V1.2.
+
+## Getting around
+- **The arrows go where you expect:** the highlight moves to whatever is really next to it, and it never jumps back round to the top of the screen.
+- **Back the way you came:** going back in the direction you came from returns you to where you were.
+- **Up from your first apps** goes to the buttons at the top: the first app to the first button, the second to the second, and so on.
+- **In setup**, Down from the last row goes to Next (or to Back from the left-hand edge), and you can always move down from the colour themes and pictures.
+- **The pointer hides** while you use keys, a remote or a controller, and comes back when you move the mouse.
+
+## Sliders and choices
+- **Select to change, select again when done:** sliders (like App size) and choices only change once you've selected them, so moving around never changes anything by accident. Back also stops changing them.
+- **Your own colour:** the rainbow now comes first, above the colour square. Select either one to change it.
+- **Colour | Picture:** white shows which half you're looking at; the tick shows which one is in use.
+
+## Your home screen
+- **Show app names:** turn the names under your apps off in Settings › Customisation (handy for tiny tiles). Names on small tiles also shrink to fit better.
+- **Continue Watching above or below your apps:** choose in Settings › Home screen.
+- **Continue Watching keeps up:** the show you've just watched comes first (next episodes included), and the row refreshes when you come back from Plex or Jellyfin.
+
+## Nothing cut off
+- Tiles, layout previews, colour swatches and backgrounds are no longer clipped at the edges of the screen, at every app size, in Settings, setup and Your apps.
+- Setup's Layout step starts on the Default layout (one row of apps), which is now the default for new installs.
+
+---
+
+# V1.2
+
+SimpleLauncher for Windows V1.2 brought the look and features of SimpleLauncher V1.2 on Android to your PC: a new Customisation page, any colour you like, a much wider range of app sizes, an optional Recently used row, and updates that look after themselves.
 
 ## Make it yours
 - **A new Customisation page** in Settings (it used to be Appearance), with colour swatches, a tick on the one you're using, and Colour | Picture side by side.

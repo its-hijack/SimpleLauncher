@@ -235,7 +235,8 @@ namespace SimpleLauncherHTPC
             {
                 return (list, "Jellyfin sent something unexpected.");
             }
-            return (list.OrderByDescending(i => i.LastViewed).ToList(), null);
+            Watching.KeepOrder(list);   // Jellyfin's order: most recently played first
+            return (list, null);
         }
 
         static long L(JsonNode n) => n == null ? 0 : n.GetValueKind() == System.Text.Json.JsonValueKind.Number ? (long)n : 0;

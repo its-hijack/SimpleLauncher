@@ -50,7 +50,9 @@ namespace SimpleLauncherHTPC
         public List<string> ArtTried { get; set; } = new List<string>();                     // ids already searched once
 
         // Home screen
-        public bool Grid { get; set; } = true;
+        public bool Grid { get; set; }                   // false: one row of apps (the default), true: a grid
+        public bool ShowNames { get; set; } = true;      // app names under the tiles on the home screen
+        public int WatchingPlace { get; set; } = -1;     // Continue Watching: 0 above your apps, 1 below, -1 as the layout has it
         public int AppSize { get; set; } = 2;            // the old five sizes (before V1.2); AppScale replaces it
         public int AppScale { get; set; } = -1;          // 0-14, -1: not set yet (worked out from AppSize)
         public int CardSize { get; set; } = 2;
@@ -165,6 +167,9 @@ namespace SimpleLauncherHTPC
         }
 
         /// <summary>Remembers an app you opened, for the Recently used row.</summary>
+        /// <summary>Continue Watching goes above your apps (as the grid has it unless you choose) or below (as the row has it).</summary>
+        public bool WatchingAbove => WatchingPlace < 0 ? Grid : WatchingPlace == 0;
+
         public void Remember(string id)
         {
             if (string.IsNullOrEmpty(id) || id == Catalog.UpdaterId) return;

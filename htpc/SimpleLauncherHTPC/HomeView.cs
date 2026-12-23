@@ -20,6 +20,7 @@ namespace SimpleLauncherHTPC
         static readonly int[] RowCard = { 200, 230, 260, 300, 340 };
 
         TextBlock clock, ampm, date;
+        readonly List<Clickable> headerButtons = new List<Clickable>();
         DispatcherTimer tick;
 
         public override bool UsesPhoto => true;
@@ -51,6 +52,7 @@ namespace SimpleLauncherHTPC
             header.Children.Add(left);
             UpdateClock();
 
+            headerButtons.Clear();
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             if (s.ShowDesktopButton) AddButton(buttons, Ui.Pill("Desktop", () => Host.ShowDesktop()), "btn:desktop");
             if (s.ShowAppsButton) AddButton(buttons, Ui.Pill("App Selection", () => Host.Go(new AppSelectionView())), "btn:apps");
@@ -78,31 +80,23 @@ namespace SimpleLauncherHTPC
             int size = s.Scale;
             var watch = s.ContinueWatching ? WatchingSection(s.Grid) : null;
             var recent = RecentSection(apps, s.Grid, size);
-            if (s.Grid)
+            // Continue Watching above or below your apps (Settings › Home screen); Recently used sits just above your apps.
+            var order = new List<FrameworkElement>();
+            if (watch != null && s.WatchingAbove) order.Add(watch);
+            if (recent != null) order.Add(recent);
+            order.Add(AppsSection(apps, s.Grid, size, order.Count > 0));
+            if (watch != null && !s.WatchingAbove) order.Add(watch);
+            for (int i = 0; i < order.Count; i++)
             {
-                if (watch != null) body.Children.Add(watch);
-                if (recent != null)
-                {
-                    if (watch != null) recent.Margin = new Thickness(0, 26, 0, 0);
-                    body.Children.Add(recent);
-                }
-                body.Children.Add(AppsSection(apps, true, size, watch != null || recent != null));
-            }
-            else
-            {
-                if (recent != null) body.Children.Add(recent);
-                body.Children.Add(AppsSection(apps, false, size, recent != null));
-                if (watch != null)
-                {
-                    watch.Margin = new Thickness(0, 26, 0, 0);
-                    body.Children.Add(watch);
-                }
+                if (i > 0 && order[i] != null && !(order[i].Tag is string t && t == "apps")) order[i].Margin = new Thickness(0, 26, 0, 0);
+                body.Children.Add(order[i]);
             }
             page.Children.Add(Ui.Scroll(body));
         }
 
-        static void AddButton(Panel row, Clickable b, string tag)
+        void AddButton(Panel row, Clickable b, string tag)
         {
+            headerButtons.Add(b);
             b.Tag = tag;
             b.Margin = new Thickness(12, 0, 0, 0);
             row.Children.Add(b);
@@ -143,6 +137,7 @@ namespace SimpleLauncherHTPC
                 var app = a;
                 var t = Ui.Tile(app, w, h, () => Host.Launch(app), null);
                 Ui.TileOf(t).Tag = "recent:" + app.Id;
+                HideName(t);
                 t.Margin = new Thickness(0, 0, 24, 0);
                 row.Children.Add(t);
             }
@@ -165,7 +160,7 @@ namespace SimpleLauncherHTPC
         {
             double w = grid ? GridTile[size] : RowTile[size];
             double h = Math.Round(w * 9 / 16);
-            var sec = new StackPanel();
+            var sec = new StackPanel { Tag = "apps" };
             int across = Math.Max(1, (int)Math.Floor((1168 + 32) / (w + 32) + 0.001));
             if (grid && apps.Count > 0)
             {
@@ -194,12 +189,39 @@ namespace SimpleLauncherHTPC
                 var app = a;
                 var t = Ui.Tile(app, w, h, () => Host.Launch(app), () => AppMenu(app));
                 Ui.TileOf(t).Tag = "app:" + app.Id;
+                HideName(t);
                 t.Margin = grid ? new Thickness(0, 0, 32, 20) : new Thickness(0, 0, 24, 0);
                 if (grid && (holder.Children.Count + 1) % across == 0) t.Margin = new Thickness(0, 0, 0, 20);
                 holder.Children.Add(t);
             }
             sec.Children.Add(grid ? (UIElement)holder : Ui.Scroll(holder, true));
             return sec;
+        }
+
+        /// <summary>Settings › Customisation › Show app names off: just the tiles.</summary>
+        static void HideName(FrameworkElement tile)
+        {
+            if (Settings.Current.ShowNames || !(tile is StackPanel sp) || sp.Children.Count < 2) return;
+            sp.Children[1].Visibility = Visibility.Collapsed;
+        }
+
+        /// <summary>
+        /// Up from the top row of tiles: the first tile goes to the first button at the top, the second to the
+        /// second, and so on (the last button for any further along).
+        /// </summary>
+        public override IInputElement Escape(FrameworkElement from, System.Windows.Input.FocusNavigationDirection dir)
+        {
+            if (dir != System.Windows.Input.FocusNavigationDirection.Up || headerButtons.Count == 0 || headerButtons.Contains(from)) return null;
+            var buttons = headerButtons.Where(b => b.IsVisible).ToList();
+            if (buttons.Count == 0) return null;
+            double y = MainWindow.BoundsOf(from, this).Y + MainWindow.BoundsOf(from, this).Height / 2;
+            var row = MainWindow.Descendants(this).OfType<Clickable>()
+                .Where(c => c.IsVisible && !headerButtons.Contains(c))
+                .Select(c => (c, r: MainWindow.BoundsOf(c, this)))
+                .Where(x => Math.Abs(x.r.Y + x.r.Height / 2 - y) < 14)
+                .OrderBy(x => x.r.X).Select(x => x.c).ToList();
+            int i = Math.Max(0, row.IndexOf(from as Clickable));
+            return buttons[Math.Min(i, buttons.Count - 1)];
         }
 
         void AppMenu(AppEntry a)
@@ -328,6 +350,14 @@ namespace SimpleLauncherHTPC
             {
                 if (Host?.Current == this && !Host.OverlayOpen) Host.Refresh();
             });
+        }
+
+        /// <summary>Back from an app (Plex, say): fetch Continue Watching again so the show you just watched is first.</summary>
+        public async void RefreshWatching()
+        {
+            if (!Watching.Stale) return;
+            await Watching.RefreshAsync();
+            if (Host?.Current == this && !Host.OverlayOpen) Host.Refresh();
         }
 
         public override void Hidden()

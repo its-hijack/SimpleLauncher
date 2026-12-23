@@ -114,7 +114,23 @@ namespace SimpleLauncherHTPC
 
         const int AppsStep = 3;
 
-        public override IInputElement FirstFocus => MainWindow.FindTag(this, step == AppsStep ? FirstLeftTag() : "next");
+        public override IInputElement FirstFocus => MainWindow.FindTag(this,
+            step == AppsStep ? FirstLeftTag() : step == 2 ? (Settings.Current.Grid ? "layout:grid" : "layout:default") : "next");
+
+        /// <summary>
+        /// Down past the last thing on a step: to Next, or to Back from the left-hand edge.
+        /// (Up from either goes back to where you came from.)
+        /// </summary>
+        public override IInputElement Escape(FrameworkElement from, System.Windows.Input.FocusNavigationDirection dir)
+        {
+            if (dir != System.Windows.Input.FocusNavigationDirection.Down || step == 0) return null;
+            var back = MainWindow.FindTag(this, "back") as FrameworkElement;
+            var next = MainWindow.FindTag(this, "next") as FrameworkElement;
+            if (from == back || from == next) return null;
+            var r = MainWindow.BoundsOf(from, this);
+            bool leftEdge = back != null && r.X < MainWindow.BoundsOf(back, this).X + 60;
+            return leftEdge ? (IInputElement)back ?? next : next ?? back;
+        }
 
         // ------------------------------------------------------------------ 1 · Welcome
 
@@ -240,7 +256,7 @@ namespace SimpleLauncherHTPC
             DockPanel.SetDock(note, Dock.Bottom);
             right.Children.Add(note);
 
-            var chosenWrap = new WrapPanel { Margin = new Thickness(14) };
+            var chosenWrap = new WrapPanel();
             var chosen = Catalog.HomeApps();
             for (int i = 0; i < Math.Max(8, chosen.Count); i++)
             {
@@ -261,7 +277,7 @@ namespace SimpleLauncherHTPC
                     });
                 }
             }
-            var box = new Border { Background = Ui.B(Ui.C(0x11141B)), CornerRadius = new CornerRadius(12), Child = Ui.Scroll(chosenWrap) };
+            var box = new Border { Background = Ui.B(Ui.C(0x11141B)), CornerRadius = new CornerRadius(12), Child = Ui.Scroll(chosenWrap, false, false) };
             right.Children.Add(box);
             Grid.SetColumn(right, 2);
             cols.Children.Add(right);

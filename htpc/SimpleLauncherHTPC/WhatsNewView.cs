@@ -16,12 +16,12 @@ namespace SimpleLauncherHTPC
         /// <summary>Rewrite these for every build: title, then what changed.</summary>
         static readonly (string title, string text)[] Items =
         {
-            ("Make it yours", "A new Customisation page with colour swatches. Pick any accent or background colour you like from the colour spectrum, and it's kept as a swatch."),
-            ("Any size you like", "App tiles now come in 15 sizes, from tiny to huge."),
-            ("Recently used", "An optional row of the apps you opened last. Switch it on in Settings › Customisation and choose 4, 6 or 8."),
-            ("A tidier top bar", "Show or hide the logo, the Desktop button and the App Selection button."),
-            ("Updates that look after themselves", "A new Software update screen and a Launcher Updater tile. A small green dot on Settings says when a new build is out."),
-            ("A fresh setup", "A welcome screen that drifts through the colours, and Make it yours now comes before Your apps.")
+            ("Easier to get around", "The arrows go to what's really next to you, never jump back round to the top, and take you back where you came from. Up from your first apps goes to the buttons above them."),
+            ("Change it when you mean to", "Select a slider or choice to change it, and select again when you're done. The colour picker now starts with the rainbow."),
+            ("Your app names, your call", "Hide the names under your apps in Settings › Customisation, and put Continue Watching above or below your apps."),
+            ("Nothing cut off", "Tiles, previews and colour swatches no longer get clipped at the edges, at every app size. The pointer hides while you use keys or a controller."),
+            ("Make it yours", "A Customisation page with colour swatches, any accent or background colour you like, 15 app sizes and an optional Recently used row."),
+            ("Updates that look after themselves", "A Software update screen and a Launcher Updater tile. A small green dot on Settings says when a new build is out.")
         };
 
         /// <summary>"V1.2 (2.0)": the release, then the build part of the tag 201226-2.0.</summary>

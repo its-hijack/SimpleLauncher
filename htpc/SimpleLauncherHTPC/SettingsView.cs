@@ -114,6 +114,12 @@ namespace SimpleLauncherHTPC
                     s.CardSize = v;
                     Settings.Save();
                 }), "cardsize"));
+                p.Children.Add(Tagged(Ui.Choice("Continue Watching", "Where the row goes on your home screen", new[] { "Above your apps", "Below your apps" },
+                    s.WatchingAbove ? 0 : 1, v =>
+                    {
+                        s.WatchingPlace = v;
+                        Settings.Save();
+                    }), "cwplace"));
             }
 
             p.Children.Add(Ui.Section("Extras"));
@@ -253,17 +259,24 @@ namespace SimpleLauncherHTPC
         {
             var s = Settings.Current;
             p.Children.Add(Ui.Section("Background", 4));
-            p.Children.Add(Ui.Segments(new[] { "Colour", "Picture" }, s.BgMode == "colour" ? 0 : 1, i =>
+            // White: the half you're looking at. The tick: the one in use.
+            p.Children.Add(Ui.Segments(new[] { "Colour", "Picture" }, bgTab, s.BgMode == "colour" ? 0 : 1, i =>
             {
                 bgTab = i;
                 Host.Refresh("seg:" + i);
             }, "seg:"));
-            // The segment shows which is in use (the tick); bgTab is just which half you're looking at.
             if (bgTab == 0) BackgroundColours(p, this);
             else BackgroundPictures(p);
 
             p.Children.Add(Ui.Section("Accent colour"));
             AccentSwatches(p, this);
+
+            p.Children.Add(Ui.Section("App names"));
+            p.Children.Add(Tagged(Ui.Toggle("Show app names", "The name under each app on your home screen. Handy to turn off for very small tiles.", s.ShowNames, v =>
+            {
+                s.ShowNames = v;
+                Settings.Save();
+            }), "names"));
 
             p.Children.Add(Ui.Section("Top of the home screen"));
             p.Children.Add(Tagged(Ui.Toggle("Show the logo", "Next to the clock", s.ShowLogo, v => { s.ShowLogo = v; Settings.Save(); }), "logo"));
