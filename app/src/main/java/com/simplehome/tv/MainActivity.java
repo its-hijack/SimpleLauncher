@@ -37,7 +37,7 @@ import java.util.Map;
  */
 public class MainActivity extends Activity implements Nav.Edges {
 
-    private static final long WATCH_REFRESH_MS = 60_000;
+    private static final long WATCH_REFRESH_MS = 15_000;   // back from Plex: fetch again, so what you just watched is first
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, Apps.Entry> byPkg = new HashMap<>();
@@ -235,20 +235,23 @@ public class MainActivity extends Activity implements Nav.Edges {
 
         // Layout: Grid puts Continue Watching first and the apps in a grid underneath.
         grid = Prefs.gridLayout(this);
+        // Continue Watching above or below your apps (Settings › Home screen; the grid has it above, the row below).
+        boolean above = Prefs.watchingAbove(this);
         String key = car + "/" + cw + "/" + grid + "/" + Prefs.appSize(this) + "/" + Prefs.cardSize(this)
-                + "/" + Prefs.carSize(this) + "/" + Prefs.showRecent(this) + "/" + Prefs.recentCount(this);
+                + "/" + Prefs.carSize(this) + "/" + Prefs.showRecent(this) + "/" + Prefs.recentCount(this)
+                + "/" + above + "/" + Prefs.showNames(this) + "/" + Prefs.customArt(this);
         if (!key.equals(layoutKey)) {
             layoutKey = key;
             body.removeView(appsSection);
             body.removeView(plexSection);
-            body.addView(grid ? plexSection : appsSection);
-            body.addView(grid ? appsSection : plexSection);
+            body.addView(above ? plexSection : appsSection);
+            body.addView(above ? appsSection : plexSection);
             // Centre the apps on screen when there's no Continue Watching row; otherwise sit near the top.
             body.setGravity(cw ? Gravity.TOP : Gravity.CENTER_VERTICAL);
-            int firstTop = cw ? (grid ? 26 : 50) : (car ? 4 : 0);
-            appsTopDp = grid ? 14 : firstTop;
-            setTopMargin(grid ? plexSection : appsSection, firstTop);
-            setTopMargin(grid ? appsSection : plexSection, grid ? 14 : 18);
+            int firstTop = cw ? (above ? 26 : 50) : (car ? 4 : 0);
+            appsTopDp = above ? 14 : firstTop;
+            setTopMargin(above ? plexSection : appsSection, firstTop);
+            setTopMargin(above ? appsSection : plexSection, above ? 14 : 18);
             appsGrid.setGravity(car ? Gravity.CENTER_HORIZONTAL : Gravity.LEFT);
             // Car grid: keep a clear lane on both sides so the arrows never sit over a tile
             // (both sides, so the tiles stay centred and the arrows can switch sides).
@@ -657,6 +660,7 @@ public class MainActivity extends Activity implements Nav.Edges {
             if (e == null) continue;
             Ui.Tile t = Ui.appTile(this, e, w);
             t.card.setBackground(Ui.plainCardBackground(this));
+            hideName(t);
             t.root.setTag("app:" + pkg);
             t.root.setOnClickListener(v -> Apps.launch(this, e));
             if (car) {
@@ -827,6 +831,7 @@ public class MainActivity extends Activity implements Nav.Edges {
             Ui.Tile t = Ui.appTile(this, e, w);
             t.card.setBackground(Ui.plainCardBackground(this));
             if (car && t.root.getChildCount() > 1) t.root.getChildAt(1).setVisibility(View.GONE);   // no names in the car strip
+            hideName(t);
             t.root.setTag("recent:" + e.pkg);
             t.root.setOnClickListener(v -> Apps.launch(this, e));
             LinearLayout.LayoutParams lp = Ui.rowItemParams(this);
@@ -883,6 +888,10 @@ public class MainActivity extends Activity implements Nav.Edges {
             Prefs.setFavourites(this, favs);
             renderApps();
         });
+        if (Prefs.customArt(this) && !Apps.UPDATER.equals(e.pkg)) {
+            labels.add("Change its artwork or name");
+            actions.add(() -> ArtworkActivity.open(this, e));
+        }
         labels.add("App info");
         actions.add(() -> Apps.openAppInfo(this, e.pkg));
         dialog(e.label, labels, actions);
@@ -1122,6 +1131,11 @@ public class MainActivity extends Activity implements Nav.Edges {
         } else {
             ring.hide();
         }
+    }
+
+    /** Settings › Customisation › Show app names off: just the tiles. */
+    private void hideName(Ui.Tile t) {
+        if (!Prefs.showNames(this) && t.root.getChildCount() > 1) t.root.getChildAt(1).setVisibility(View.GONE);
     }
 
     private boolean onMenuKey(int keyCode, KeyEvent event, Runnable action) {

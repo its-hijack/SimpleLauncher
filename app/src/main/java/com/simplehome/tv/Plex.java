@@ -371,6 +371,20 @@ final class Plex {
         }
     }
 
+    /**
+     * Keeps the server's own order (newest first) when sorting and merging. The next episode of a show
+     * you've just finished has no "last watched" time of its own, so it takes the time of the newest item
+     * after it rather than sinking to the end; earlier items get a small nudge so ties keep the order.
+     */
+    static void keepOrder(List<Item> list) {
+        long newest = 0;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            newest = Math.max(newest, list.get(i).lastViewed);
+            list.get(i).lastViewed = newest;
+        }
+        for (int i = 0; i < list.size(); i++) list.get(i).lastViewed = list.get(i).lastViewed * 100 + (99 - Math.min(99, i));
+    }
+
     private static List<Item> itemsFrom(Context c, String uri, String token, String machineId) {
         String[] paths = {"/hubs/continueWatching/items", "/hubs/home/continueWatching", "/library/onDeck"};
         for (String path : paths) {
@@ -395,6 +409,7 @@ final class Plex {
                     JSONObject m = metadata.optJSONObject(i);
                     if (m != null) items.add(toItem(m, uri, token, machineId));
                 }
+                keepOrder(items);   // Plex's order: the show you've just watched first, next episodes included
                 return items;
             } catch (Exception ignored) {
                 // try the next endpoint (older servers)

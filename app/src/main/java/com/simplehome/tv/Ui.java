@@ -126,7 +126,9 @@ final class Ui {
         android.graphics.Bitmap picture = Wallpapers.current(a);
         if (picture != null) {
             // A background picture fills the window, slightly darkened so text stays readable.
-            a.getWindow().setBackgroundDrawable(new Wallpapers.CropDrawable(picture, 0x59));
+            // Settings › Customisation: how dark, and fill the screen or fit it whole.
+            a.getWindow().setBackgroundDrawable(new Wallpapers.CropDrawable(picture,
+                    Wallpapers.CropDrawable.DIM_LEVELS[Prefs.bgDim(a)], Prefs.bgFit(a), color));
             root.setBackground(null);
         } else {
             a.getWindow().setBackgroundDrawable(new ColorDrawable(color));
@@ -264,7 +266,13 @@ final class Ui {
             t.card.addView(image, new FrameLayout.LayoutParams(dp(c, icon), dp(c, icon), Gravity.CENTER));
         }
         t.root.addView(t.card, new LinearLayout.LayoutParams(dp(c, w), dp(c, h)));
-        t.root.addView(label(c, e.label, w));
+        TextView name = label(c, e.label, w);
+        if (w < 110 && !Mode.car(c)) {
+            // Small tiles: a smaller name that sits closer, so more of it fits.
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.max(9, Math.min(12, w / 9f)));
+            name.setPadding(dp(c, 1), dp(c, 4), dp(c, 1), 0);
+        }
+        t.root.addView(name);
         scaleOnFocus(t.root, t.card);
         return t;
     }

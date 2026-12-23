@@ -136,27 +136,65 @@ final class Wallpapers {
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
         private final Matrix matrix = new Matrix();
         private final int dim;   // darkening, 0-255, so text stays readable
+        private final int fit;   // 0 fill the screen, 1 fit with blurred edges, 2 fit with plain edges
+        private final int edge;  // the colour round a fitted picture (plain edges)
+        private final Bitmap soft; // a tiny copy, stretched up for the blurred edges
 
         CropDrawable(Bitmap bitmap, int dim) {
+            this(bitmap, dim, 0, 0xFF000000);
+        }
+
+        CropDrawable(Bitmap bitmap, int dim, int fit, int edge) {
             this.bitmap = bitmap;
             this.dim = dim;
+            this.fit = fit;
+            this.edge = edge;
+            Bitmap small = null;
+            if (fit == 1) {
+                try {
+                    int w = 24, h = Math.max(1, Math.round(24f * bitmap.getHeight() / Math.max(1, bitmap.getWidth())));
+                    small = Bitmap.createScaledBitmap(bitmap, w, h, true);
+                } catch (RuntimeException ignored) {
+                }
+            }
+            this.soft = small;
         }
+
+        /** Darkening for Settings › Customisation › Darken the picture: none, a little (the default), more, a lot. */
+        static final int[] DIM_LEVELS = {0x00, 0x59, 0x80, 0xA6};
+        static final String[] DIM_NAMES = {"None", "A little", "More", "A lot"};
+        static final String[] FIT_NAMES = {"Fill the screen", "Fit, blurred edges", "Fit, plain edges"};
 
         @Override
         public void draw(Canvas canvas) {
             android.graphics.Rect b = getBounds();
             if (b.width() <= 0 || b.height() <= 0) return;
-            float scale = Math.max(b.width() / (float) bitmap.getWidth(), b.height() / (float) bitmap.getHeight());
-            float dx = b.left + (b.width() - bitmap.getWidth() * scale) / 2f;
-            float dy = b.top + (b.height() - bitmap.getHeight() * scale) / 2f;
+            canvas.save();
+            canvas.clipRect(b);
+            if (fit != 0) {
+                // Round the fitted picture: a plain colour, or the picture itself stretched and blurred.
+                if (fit == 1 && soft != null) {
+                    drawScaled(canvas, soft, b, true);
+                    canvas.drawColor(0x40000000);
+                } else {
+                    canvas.drawColor(edge | 0xFF000000);
+                }
+            }
+            drawScaled(canvas, bitmap, b, fit == 0);
+            canvas.drawColor(dim << 24);
+            canvas.restore();
+        }
+
+        /** cover: fill the bounds (cropping the picture); otherwise fit it whole, centred. */
+        private void drawScaled(Canvas canvas, Bitmap bmp, android.graphics.Rect b, boolean cover) {
+            float sx = b.width() / (float) bmp.getWidth(), sy = b.height() / (float) bmp.getHeight();
+            float scale = cover ? Math.max(sx, sy) : Math.min(sx, sy);
+            float dx = b.left + (b.width() - bmp.getWidth() * scale) / 2f;
+            float dy = b.top + (b.height() - bmp.getHeight() * scale) / 2f;
             matrix.reset();
             matrix.setScale(scale, scale);
             matrix.postTranslate(dx, dy);
-            canvas.save();
-            canvas.clipRect(b);
-            canvas.drawBitmap(bitmap, matrix, paint);
-            canvas.drawColor(dim << 24);
-            canvas.restore();
+            canvas.drawBitmap(bmp, matrix, paint);
         }
 
         @Override

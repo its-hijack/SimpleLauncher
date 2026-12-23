@@ -55,6 +55,14 @@ final class Prefs {
     static final String SHOW_RECENT = "show_recently_used";      // the Recently used row (off unless switched on)
     static final String RECENT_COUNT = "recently_used_count";    // how many apps in it: 4, 6 or 8
     static final String CUSTOM_BG = "custom_background";         // the background colour made on the spectrum, or 0
+    static final String SHOW_NAMES = "show_app_names";           // names under the tiles on the home screen
+    static final String WATCH_PLACE = "watching_place";          // Continue Watching: 0 above your apps, 1 below, -1 as the layout has it
+    static final String BG_DIM = "background_dim";               // picture background: 0 none, 1 a little, 2 more, 3 a lot
+    static final String BG_FIT = "background_fit";               // picture background: 0 fill, 1 fit with blurred edges, 2 fit with plain edges
+    static final String CUSTOM_ART = "custom_artwork";           // your own artwork and names for apps (off unless switched on)
+    static final String SGDB_KEY = "steamgriddb_key";            // your own SteamGridDB key, or none (the built-in one)
+    static final String APP_NAME = "app_name:";                  // + package: your own name for an app
+    static final String APP_ART = "app_art:";                    // + package: path of your own artwork for an app
 
     static final int DEFAULT_BACKGROUND = 0xFF0C0F15;
 
@@ -153,6 +161,47 @@ final class Prefs {
     static int recentCount(Context c) {
         int n = get(c).getInt(RECENT_COUNT, 6);
         return n == 4 || n == 8 ? n : 6;
+    }
+
+    static boolean showNames(Context c) {
+        return get(c).getBoolean(SHOW_NAMES, true);
+    }
+
+    /** Continue Watching above your apps (as the grid has it unless you choose) or below (as the row has it). */
+    static boolean watchingAbove(Context c) {
+        int place = get(c).getInt(WATCH_PLACE, -1);
+        return place < 0 ? gridLayout(c) : place == 0;
+    }
+
+    static int bgDim(Context c) {
+        return Math.max(0, Math.min(3, get(c).getInt(BG_DIM, 1)));
+    }
+
+    static int bgFit(Context c) {
+        return Math.max(0, Math.min(2, get(c).getInt(BG_FIT, 0)));
+    }
+
+    static boolean customArt(Context c) {
+        return get(c).getBoolean(CUSTOM_ART, false);
+    }
+
+    /** The SteamGridDB key to use: yours, or the one built into this copy (may be empty). */
+    static String sgdbKey(Context c) {
+        String own = get(c).getString(SGDB_KEY, null);
+        return own != null && !own.trim().isEmpty() ? own.trim() : BuildConfig.SGDB_KEY;
+    }
+
+    static String appName(Context c, String pkg) {
+        return get(c).getString(APP_NAME + pkg, null);
+    }
+
+    static String appArt(Context c, String pkg) {
+        return get(c).getString(APP_ART + pkg, null);
+    }
+
+    static void setString(Context c, String key, String value) {
+        if (value == null) get(c).edit().remove(key).apply();
+        else get(c).edit().putString(key, value).apply();
     }
 
     static int customBackground(Context c) {

@@ -282,6 +282,10 @@ public class AppSelectionActivity extends Screen {
         }
         labels.add(index >= 0 ? "Remove from home screen" : "Add to home screen");
         actions.add(() -> toggle(e.pkg));
+        if (Prefs.customArt(this) && !Apps.UPDATER.equals(e.pkg)) {
+            labels.add("Change its artwork or name");
+            actions.add(() -> ArtworkActivity.open(this, e));
+        }
         labels.add("App info");
         actions.add(() -> Apps.openAppInfo(this, e.pkg));
 

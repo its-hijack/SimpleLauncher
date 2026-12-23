@@ -45,6 +45,7 @@ final class Apps {
         String activity;
         boolean leanback;
         String label;
+        String ownLabel;   // the app's own name, when you've given it another (Artwork)
         Drawable banner;
         Drawable icon;
     }
@@ -65,6 +66,7 @@ final class Apps {
         updater.banner = new UpdaterBanner(c);
         found.put(UPDATER, updater);
         List<Entry> list = new ArrayList<>(found.values());
+        Artwork.apply(c, list);   // your own names and pictures, if that's switched on
         Collections.sort(list, (a, b) -> a.label.compareToIgnoreCase(b.label));
         return list;
     }

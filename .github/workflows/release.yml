@@ -60,6 +60,7 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SGDB_API_KEY: ${{ secrets.SGDB_API_KEY }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease

@@ -304,10 +304,25 @@ final class Jellyfin {
         } catch (Exception e) {
             result.error = "Jellyfin sent something unexpected.";
         }
-        Collections.sort(result.items, (a, b) -> Long.compare(b.lastViewed, a.lastViewed));
+        keepOrder(result.items);   // Jellyfin's order: most recently played first
         saveItems(c, result.items);
         return result;
     }
+
+    /**
+     * Keeps the server's own order (newest first) when sorting and merging. The next episode of a show
+     * you've just finished has no "last watched" time of its own, so it takes the time of the newest item
+     * after it rather than sinking to the end; earlier items get a small nudge so ties keep the order.
+     */
+    static void keepOrder(List<Item> list) {
+        long newest = 0;
+        for (int i = list.size() - 1; i >= 0; i--) {
+            newest = Math.max(newest, list.get(i).lastViewed);
+            list.get(i).lastViewed = newest;
+        }
+        for (int i = 0; i < list.size(); i++) list.get(i).lastViewed = list.get(i).lastViewed * 100 + (99 - Math.min(99, i));
+    }
+
 
     static Item toItem(JSONObject m, String server, String token) throws Exception {
         Item it = new Item();

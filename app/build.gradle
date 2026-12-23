@@ -28,6 +28,8 @@ android {
         // Shown in Settings → Information
         buildConfigField 'String', 'RELEASE_VERSION', "\"${releaseVersion}\""
         buildConfigField 'String', 'BUILD_TAG', "\"${buildDate}-${buildVersion}\""
+        // SteamGridDB key for app artwork, from the SGDB_API_KEY secret when GitHub builds a release. Empty otherwise.
+        buildConfigField 'String', 'SGDB_KEY', "\"${System.getenv('SGDB_API_KEY') ?: ''}\""
     }
 
     buildFeatures {

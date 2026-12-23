@@ -301,7 +301,7 @@ public class SettingsActivity extends Screen {
                 sizeRow("card_size", "Continue Watching size", Prefs.CARD_SIZE, Prefs.cardSize(this));
             }
             TextView tip = new TextView(this);
-            tip.setText(car ? "Tap a dot to set the size." : "Highlight a size and press left or right on the remote.");
+            tip.setText(car ? "Tap a dot to set the size." : "Select a size or the layout to change it, then left and right. Select again when done.");
             tip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
             tip.setTextColor(0xFF8A93A6);
             tip.setPadding(Ui.dp(this, 2), Ui.dp(this, 6), 0, 0);
@@ -327,6 +327,12 @@ public class SettingsActivity extends Screen {
         if (Watching.available(this)) {
             toggleRow("plex_row", "Continue Watching", "Shows you're part-way through", Prefs.showPlex(this),
                     on -> Prefs.setBool(this, Prefs.SHOW_PLEX, on));
+            final boolean above = Prefs.watchingAbove(this);
+            valueRow("cw_place", "Where Continue Watching goes", "On your home screen", (above ? "Above your apps" : "Below your apps") + " \u203A", () -> {
+                Prefs.setInt(this, Prefs.WATCH_PLACE, above ? 1 : 0);
+                returnFocusTo = "cw_place";
+                render();
+            });
             valueRow("shows_from", "Shows from", "Choose in External Services", servicesSummary() + " \u203A", () -> {
                 current = "External Services";
                 leaveService();
@@ -508,8 +514,60 @@ public class SettingsActivity extends Screen {
             valueRow("background", "See the colours full screen", "Each colour on a little home screen", Prefs.backgroundImage(this) != null ? "Picture in use \u203A" : backgroundName() + " \u203A", this::pickBackground);
         }
 
+        if (Prefs.backgroundImage(this) != null) {
+            final int dim = Prefs.bgDim(this), fit = Prefs.bgFit(this);
+            valueRow("bg_dim", "Darken the picture", "Keeps the clock and app names easy to read",
+                    Wallpapers.CropDrawable.DIM_NAMES[dim] + " \u203A", () -> {
+                        Prefs.setInt(this, Prefs.BG_DIM, (dim + 1) % Wallpapers.CropDrawable.DIM_LEVELS.length);
+                        Ui.applyBackground(this, root);
+                        returnFocusTo = "bg_dim";
+                        render();
+                    });
+            valueRow("bg_fit", "Fit", "For pictures that aren't the same shape as your screen",
+                    Wallpapers.CropDrawable.FIT_NAMES[fit] + " \u203A", () -> {
+                        Prefs.setInt(this, Prefs.BG_FIT, (fit + 1) % Wallpapers.CropDrawable.FIT_NAMES.length);
+                        Ui.applyBackground(this, root);
+                        returnFocusTo = "bg_fit";
+                        render();
+                    });
+        }
+
         section("ACCENT COLOUR", false);
         list.addView(panel(Swatches.accent(this, car, null)));
+
+        section("APP NAMES", false);
+        toggleRow("show_names", "Show app names", "The name under each app on your home screen. Handy to turn off for very small tiles.",
+                Prefs.showNames(this), on -> Prefs.setBool(this, Prefs.SHOW_NAMES, on));
+
+        section("YOUR OWN ARTWORK", false);
+        toggleRow("custom_art", "Your own artwork and names", "Change any app's picture or name: Menu on an app (or hold it) \u203A Change its artwork or name",
+                Prefs.customArt(this), on -> {
+                    Prefs.setBool(this, Prefs.CUSTOM_ART, on);
+                    returnFocusTo = "custom_art";
+                    render();
+                });
+        if (Prefs.customArt(this)) {
+            boolean own = Prefs.get(this).getString(Prefs.SGDB_KEY, null) != null;
+            valueRow("sgdb_key", "Artwork search", "Pictures come from SteamGridDB. " + (own ? "Using your own key."
+                            : BuildConfig.SGDB_KEY.isEmpty() ? "This copy has no built-in key, so add your own (it's free)." : "Using the built-in key."),
+                    (own ? "Your key" : "Built-in key") + " \u203A", this::sgdbKeyDialog);
+            valueRow("fill_art", "Look for artwork for my apps", "For apps on your home screen that don't have a picture of yours yet", "Look \u203A", () -> {
+                if (!Artwork.hasKey(this)) {
+                    Apps.toast(this, "Add a SteamGridDB key first");
+                    return;
+                }
+                Apps.toast(this, "Looking for artwork\u2026");
+                final android.content.Context app = getApplicationContext();
+                new Thread(() -> {
+                    List<Apps.Entry> all = Apps.load(app);
+                    List<String> favs = Prefs.favourites(app);
+                    List<Apps.Entry> home = new java.util.ArrayList<>();
+                    for (Apps.Entry e : all) if (favs.contains(e.pkg)) home.add(e);
+                    final int n = Artwork.fillIn(app, home);
+                    runOnUiThread(() -> Apps.toast(this, n == 0 ? "No new artwork found" : n == 1 ? "Found artwork for 1 app" : "Found artwork for " + n + " apps"));
+                }).start();
+            });
+        }
 
         section("TOP OF THE HOME SCREEN", false);
         toggleRow("show_home", "Show the " + Mode.homeButtonLabel(this) + " button", car ? "The house button at the top right" : null,
@@ -1048,6 +1106,30 @@ public class SettingsActivity extends Screen {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, Ui.dp(this, first ? 4 : (car ? 20 : 16)), 0, Ui.dp(this, car ? 6 : 2));
         list.addView(t, lp);
+    }
+
+    /** Your own SteamGridDB key (free from steamgriddb.com › Preferences › API), or empty for the built-in one. */
+    private void sgdbKeyDialog() {
+        final android.widget.EditText box = new android.widget.EditText(this);
+        box.setSingleLine(true);
+        box.setHint("Paste your key here");
+        box.setText(Prefs.get(this).getString(Prefs.SGDB_KEY, ""));
+        int pad = Ui.dp(this, 20);
+        android.widget.FrameLayout holder = new android.widget.FrameLayout(this);
+        holder.setPadding(pad, Ui.dp(this, 8), pad, 0);
+        holder.addView(box);
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Your SteamGridDB key")
+                .setMessage("Make a free account at steamgriddb.com, then copy the API key from Preferences \u203A API. Leave this empty to use the built-in key.")
+                .setView(holder)
+                .setPositiveButton("Save", (d, w) -> {
+                    String k = box.getText().toString().trim();
+                    Prefs.setString(this, Prefs.SGDB_KEY, k.isEmpty() ? null : k);
+                    returnFocusTo = "sgdb_key";
+                    render();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void toggleRow(String tag, String label, String hint, final boolean on, final Toggle change) {
