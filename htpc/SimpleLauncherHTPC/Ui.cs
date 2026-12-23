@@ -849,7 +849,9 @@ namespace SimpleLauncherHTPC
                 HorizontalScrollBarVisibility = horizontal ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Disabled,
                 Focusable = false,
                 CanContentScroll = false,
-                Margin = bleed ? new Thickness(-room.Left, -room.Top, -room.Right, -room.Bottom) : new Thickness(0)
+                // A list that scrolls up and down never reaches up over what's above it (the clock, the buttons, a heading):
+                // things scrolled off the top disappear at its top edge. The room for the top row's lift is inside it.
+                Margin = bleed ? new Thickness(-room.Left, horizontal ? -room.Top : 0, -room.Right, -room.Bottom) : new Thickness(0)
             };
         }
 

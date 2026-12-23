@@ -2,6 +2,7 @@ Build 231226-2.2 fixes two things from 2.1.
 
 - **Left goes left again:** from any setting on the right, Left now goes straight to the list on the left, instead of jumping up to something above first.
 - **Your apps back in place:** moving back up to the top of the home screen scrolls it all the way back, so the Your apps heading no longer runs into the date. The shortcut reminder at the bottom of the home screen is gone, so your apps can't cover it.
+- **Nothing scrolls over the top bar:** apps (and their names) scrolled off the top now disappear below the clock, date and buttons instead of sliding over them. The same goes for every scrolling list in Settings and setup.
 
 ---
 

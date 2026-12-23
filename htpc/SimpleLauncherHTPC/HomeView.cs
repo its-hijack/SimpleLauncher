@@ -70,7 +70,7 @@ namespace SimpleLauncherHTPC
 
 
             // Body
-            var body = new StackPanel { Margin = new Thickness(0, 34, 0, 0) };
+            var body = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };   // the scrolling area adds 26 of room above
             var apps = Catalog.HomeApps();
             int size = s.Scale;
             var watch = s.ContinueWatching ? WatchingSection(s.Grid) : null;
