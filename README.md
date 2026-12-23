@@ -152,7 +152,7 @@ It isn't code-signed yet, so Windows may say "Windows protected your PC" the fir
 **More info › Run anyway**. It looks for updates by itself and shows a small green dot on Settings when one
 is out; you can also check in **Settings › Information › Software update** or with the Launcher Updater tile.
 
-**Current Windows version: V1.2** (build 231226-2.1).
+**Current Windows version: V1.2** (build 231226-2.2).
 
 ---
 

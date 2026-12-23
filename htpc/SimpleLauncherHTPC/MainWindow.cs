@@ -495,7 +495,36 @@ namespace SimpleLauncherHTPC
             navTo = to;
             navDir = dir;
             to.Focus();
+            // Keep a little of what's above in view (like the section name), and back at the very top
+            // everything returns to where it started.
+            Dispatcher.BeginInvoke(new Action(() => KeepContextAbove(to)), DispatcherPriority.Loaded);
         }
+
+        static void KeepContextAbove(FrameworkElement e)
+        {
+            foreach (var sv in ScrollAreas(e))
+            {
+                if (sv.VerticalScrollBarVisibility == ScrollBarVisibility.Disabled || !(sv.Content is UIElement content)) continue;
+                double top;
+                try
+                {
+                    top = e.TransformToAncestor(content).TransformBounds(new Rect(e.RenderSize)).Top;
+                }
+                catch
+                {
+                    continue;
+                }
+                double want = Math.Max(0, top - 70);
+                if (want < 80) want = 0;   // near the top: all the way back to the start
+                if (sv.VerticalOffset > want) sv.ScrollToVerticalOffset(want);
+            }
+        }
+
+        /// <summary>
+        /// How far two things may overlap and still count as one beside (or above) the other. Anything that overlaps
+        /// more, like a swatch under the left end of a wide row, isn't to its left: it's below it.
+        /// </summary>
+        static double Beside(double a, double b) => Math.Min(a, b) * 0.3;
 
         static FocusNavigationDirection Opposite(FocusNavigationDirection d) =>
             d == FocusNavigationDirection.Up ? FocusNavigationDirection.Down
@@ -548,25 +577,25 @@ namespace SimpleLauncherHTPC
                 switch (dir)
                 {
                     case FocusNavigationDirection.Down:
-                        if (cy <= fcy + 2 || r.Bottom <= from.Bottom - 1) continue;
+                        if (cy <= fcy + 2 || r.Top < from.Bottom - Beside(from.Height, r.Height)) continue;
                         gap = Math.Max(0, r.Top - from.Bottom);
                         overlap = Math.Min(from.Right, r.Right) - Math.Max(from.Left, r.Left);
                         side = overlap > 0 ? 0 : -overlap;
                         break;
                     case FocusNavigationDirection.Up:
-                        if (cy >= fcy - 2 || r.Top >= from.Top + 1) continue;
+                        if (cy >= fcy - 2 || r.Bottom > from.Top + Beside(from.Height, r.Height)) continue;
                         gap = Math.Max(0, from.Top - r.Bottom);
                         overlap = Math.Min(from.Right, r.Right) - Math.Max(from.Left, r.Left);
                         side = overlap > 0 ? 0 : -overlap;
                         break;
                     case FocusNavigationDirection.Right:
-                        if (cx <= fcx + 2 || r.Right <= from.Right - 1) continue;
+                        if (cx <= fcx + 2 || r.Left < from.Right - Beside(from.Width, r.Width)) continue;
                         gap = Math.Max(0, r.Left - from.Right);
                         overlap = Math.Min(from.Bottom, r.Bottom) - Math.Max(from.Top, r.Top);
                         side = overlap > 0 ? 0 : -overlap;
                         break;
                     default:
-                        if (cx >= fcx - 2 || r.Left >= from.Left + 1) continue;
+                        if (cx >= fcx - 2 || r.Right > from.Left + Beside(from.Width, r.Width)) continue;
                         gap = Math.Max(0, from.Left - r.Right);
                         overlap = Math.Min(from.Bottom, r.Bottom) - Math.Max(from.Top, r.Top);
                         side = overlap > 0 ? 0 : -overlap;

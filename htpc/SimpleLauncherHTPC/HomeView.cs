@@ -68,11 +68,6 @@ namespace SimpleLauncherHTPC
             DockPanel.SetDock(header, Dock.Top);
             page.Children.Add(header);
 
-            var hint = Ui.T("Ctrl + Alt + Home, or holding View + Menu on a controller, brings you back here from anywhere", 12, Ui.A(0xFFFFFF, 0.55));
-            hint.HorizontalAlignment = HorizontalAlignment.Right;
-            hint.Margin = new Thickness(0, 10, 0, 0);
-            DockPanel.SetDock(hint, Dock.Bottom);
-            page.Children.Add(hint);
 
             // Body
             var body = new StackPanel { Margin = new Thickness(0, 34, 0, 0) };
