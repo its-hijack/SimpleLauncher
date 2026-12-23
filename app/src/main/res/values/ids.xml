@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tag on a view that uses the arrow keys itself (Nav leaves them to it). -->
+    <item name="nav_wants_keys" type="id" />
+</resources>

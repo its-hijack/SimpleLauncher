@@ -31,7 +31,7 @@ import java.util.Map;
  * Connect your services (only if Plex or Jellyfin is installed), Connect Plex and Connect Jellyfin
  * (only the ones you chose), and All set. Can be re-run from Settings › Danger Zone.
  */
-public class SetupActivity extends Screen {
+public class SetupActivity extends Screen implements Nav.Edges {
 
     private static final int WELCOME = 0, APPS = 1, LOOK = 2, SERVICES = 3, PLEX = 4, JELLYFIN = 5, DONE = 6, DEVICE = 7;
 
@@ -783,13 +783,18 @@ public class SetupActivity extends Screen {
             paint.run();
             updateLookPreview();
         };
-        View row = optionRow("Layout", pills, flip);
-        row.setOnKeyListener((v, keyCode, event) -> {
-            if (keyCode != android.view.KeyEvent.KEYCODE_DPAD_LEFT && keyCode != android.view.KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+        // Select to change it, then left and right (touch: tap to switch).
+        final View[] self = new View[1];
+        View row = optionRow("Layout", pills, () -> {
+            if (Mode.car(this)) flip.run();
+            else Nav.toggleEngaged(self[0]);
+        });
+        self[0] = row;
+        Nav.engageable(row, (v, keyCode, event) -> {
             if (event.getAction() == android.view.KeyEvent.ACTION_DOWN
                     && (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) != Prefs.gridLayout(this)) flip.run();
             return true;
-        });
+        }, null);
         return row;
     }
 
@@ -837,14 +842,18 @@ public class SetupActivity extends Screen {
             paint.run();
             updateLookPreview();
         };
-        View row = optionRow(label, right, () -> setTo.accept((value[0] + 1) % steps));
-        row.setOnKeyListener((v, keyCode, event) -> {
-            int step = keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ? 1
-                    : keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 0;
-            if (step == 0) return false;
+        // Select to start changing it, left and right to change it, select again when done (touch: tap steps through).
+        final View[] self = new View[1];
+        View row = optionRow(label, right, () -> {
+            if (Mode.car(this)) setTo.accept((value[0] + 1) % steps);
+            else Nav.toggleEngaged(self[0]);
+        });
+        self[0] = row;
+        Nav.engageable(row, (v, keyCode, event) -> {
+            int step = keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
             if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) setTo.accept(value[0] + step);
             return true;
-        });
+        }, null);
         return row;
     }
 
@@ -1399,6 +1408,27 @@ public class SetupActivity extends Screen {
         s.setLineSpacing(0, 1.25f);
         h.addView(s);
         return h;
+    }
+
+    /**
+     * Down past the last thing on a step: to the main button (Continue, Next...), or to Back from the
+     * left-hand edge. Up from either goes back to where you came from.
+     */
+    @Override
+    public View escape(View from, int keyCode) {
+        if (keyCode != android.view.KeyEvent.KEYCODE_DPAD_DOWN || buttons == null || buttons.getChildCount() == 0) return null;
+        for (android.view.ViewParent p = from.getParent(); p != null; p = p.getParent()) if (p == buttons) return null;
+        View root = getWindow().getDecorView();
+        List<View> list = Nav.focusables(buttons);
+        if (list.isEmpty()) return null;
+        java.util.Collections.sort(list, (p, q) -> Integer.compare(Nav.bounds(p, root).left, Nav.bounds(q, root).left));
+        View first = list.get(0), last = list.get(list.size() - 1);
+        // The far left of the step's content: anything starting there goes to Back.
+        int minLeft = Integer.MAX_VALUE;
+        for (View v : Nav.focusables(content)) minLeft = Math.min(minLeft, Nav.bounds(v, root).left);
+        boolean leftEdge = Nav.bounds(from, root).left <= minLeft + Ui.dp(this, 24);
+        boolean hasBack = list.size() > 1 && first instanceof TextView && "Back".contentEquals(((TextView) first).getText());
+        return leftEdge && hasBack ? first : last;
     }
 
     private View addButton(String label, boolean primary, Runnable onClick) {

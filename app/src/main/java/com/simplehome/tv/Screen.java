@@ -22,6 +22,13 @@ public abstract class Screen extends Activity {
         Ui.applyStatusBar(this);   // follow Settings › Customisation › status bar on every screen
     }
 
+    /** The remote's arrows move the highlight the SimpleLauncher way (see Nav). */
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (Nav.handle(this, event)) return true;
+        return super.dispatchKeyEvent(event);
+    }
+
     @Override
     public void finish() {
         super.finish();

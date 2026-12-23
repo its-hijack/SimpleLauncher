@@ -61,12 +61,21 @@ final class Swatches {
         content.setOrientation(LinearLayout.VERTICAL);
         box.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // White: the half you're looking at. The tick: the one in use.
+        final Runnable paintSegs = () -> {
+            boolean usingPicture = Prefs.backgroundImage(a) != null;
+            paintSegment(a, colourSeg, !picture[0], !usingPicture);
+            paintSegment(a, pictureSeg, picture[0], usingPicture);
+        };
+        final Runnable changed = () -> {
+            paintSegs.run();
+            if (onChange != null) onChange.run();
+        };
         final Runnable[] show = new Runnable[1];
         show[0] = () -> {
-            paintSegment(a, colourSeg, !picture[0]);
-            paintSegment(a, pictureSeg, picture[0]);
+            paintSegs.run();
             content.removeAllViews();
-            if (!picture[0]) colours(a, big, content, onChange);
+            if (!picture[0]) colours(a, big, content, changed);
             else pictures(a, big, content);
         };
         colourSeg.setOnClickListener(v -> {
@@ -304,10 +313,10 @@ final class Swatches {
     }
 
     /**
-     * The chosen half is white with dark text. The remote's highlight is the accent colour,
-     * so you can always tell "highlighted" from "chosen".
+     * The half you're looking at is white with dark text; the one in use has a tick. The remote's
+     * highlight is the accent colour, so you can always tell them apart.
      */
-    private static void paintSegment(Activity a, TextView t, boolean on) {
+    private static void paintSegment(Activity a, TextView t, boolean on, boolean inUse) {
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[]{android.R.attr.state_focused}, Ui.rounded(a, Ui.accent(a), 7, 2, Color.WHITE));
         s.addState(new int[]{}, Ui.rounded(a, on ? Color.WHITE : Color.TRANSPARENT, 7, 0, 0));
@@ -315,7 +324,7 @@ final class Swatches {
         t.setTextColor(new android.content.res.ColorStateList(
                 new int[][]{new int[]{android.R.attr.state_focused}, new int[]{}},
                 new int[]{Color.WHITE, on ? 0xFF0C0F15 : 0xFFC9CFDA}));
-        t.setText((on ? "\u2713 " : "") + t.getText().toString().replace("\u2713 ", ""));
+        t.setText((inUse ? "\u2713 " : "") + t.getText().toString().replace("\u2713 ", ""));
     }
 
     private static TextView button(Activity a, String label, boolean big) {

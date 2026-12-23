@@ -35,7 +35,7 @@ import java.util.Map;
  * Default layout: one row of apps with Continue Watching underneath.
  * Grid layout: Continue Watching on top, with your apps in a grid underneath.
  */
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements Nav.Edges {
 
     private static final long WATCH_REFRESH_MS = 60_000;
 
@@ -187,6 +187,31 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         // This is the home screen; there's nowhere to go back to.
+    }
+
+    /** The remote's arrows move the highlight the SimpleLauncher way (see Nav). */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (Nav.handle(this, event)) return true;
+        return super.dispatchKeyEvent(event);
+    }
+
+    /**
+     * Up from the top row of tiles: the first tile goes to the first button at the top, the second to the
+     * second, and so on (the last button for any further along).
+     */
+    @Override
+    public View escape(View from, int keyCode) {
+        if (keyCode != KeyEvent.KEYCODE_DPAD_UP || !isInside(from, body)) return null;
+        View settings = findViewById(R.id.btn_settings);
+        if (!(settings.getParent() instanceof ViewGroup)) return null;
+        View top = (View) settings.getParent();
+        List<View> buttons = Nav.focusables(top);
+        if (buttons.isEmpty()) return null;
+        java.util.Collections.sort(buttons, (p, q) -> Integer.compare(Nav.bounds(p, root).left, Nav.bounds(q, root).left));
+        List<View> row = Nav.rowOf(from, root, Nav.focusables(body));
+        int i = Math.max(0, row.indexOf(from));
+        return buttons.get(Math.min(i, buttons.size() - 1));
     }
 
     @Override

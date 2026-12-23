@@ -388,15 +388,20 @@ public class SettingsActivity extends Screen {
             paint.run();
             updatePreview();
         };
-        View row = addRow("layout", "Layout", null, pills, flip);
-        row.setOnKeyListener((v, keyCode, event) -> {
-            if (keyCode != android.view.KeyEvent.KEYCODE_DPAD_LEFT && keyCode != android.view.KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+        // Select to change it, then left and right (touch: tap to switch).
+        final View[] self = new View[1];
+        View row = addRow("layout", "Layout", null, pills, () -> {
+            if (car) flip.run();
+            else Nav.toggleEngaged(self[0]);
+        });
+        self[0] = row;
+        Nav.engageable(row, (v, keyCode, event) -> {
             if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
                 boolean wantGrid = keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT;
                 if (wantGrid != Prefs.gridLayout(this)) flip.run();
             }
             return true;
-        });
+        }, null);
     }
 
     private TextView pill(String text) {
@@ -461,16 +466,21 @@ public class SettingsActivity extends Screen {
         };
         paintH[0] = paint;
         paint.run();
-        View row = addRow(tag, label, app ? "Left and right to change" : null, right, () -> {
-            value[0] = (value[0] + 1) % steps;   // Select steps through the sizes too
-            Prefs.setInt(this, key, value[0]);
-            paint.run();
-            updatePreview();
+        // Select to start changing it, left and right to change it, select again when done (touch: tap a step).
+        final View[] self = new View[1];
+        View row = addRow(tag, label, car ? null : "Select to change, then left and right", right, () -> {
+            if (car) {
+                value[0] = (value[0] + 1) % steps;
+                Prefs.setInt(this, key, value[0]);
+                paint.run();
+                updatePreview();
+            } else {
+                Nav.toggleEngaged(self[0]);
+            }
         });
-        row.setOnKeyListener((v, keyCode, event) -> {
-            int step = keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ? 1
-                    : keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 0;
-            if (step == 0) return false;
+        self[0] = row;
+        Nav.engageable(row, (v, keyCode, event) -> {
+            int step = keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
             if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
                 int next = Math.max(0, Math.min(steps - 1, value[0] + step));
                 if (next != value[0]) {
@@ -481,7 +491,7 @@ public class SettingsActivity extends Screen {
                 }
             }
             return true;
-        });
+        }, null);
     }
 
     private String servicesSummary() {

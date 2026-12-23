@@ -82,15 +82,15 @@ public class ColorPickerActivity extends Screen {
         blp.setMargins(0, dp(car ? 14 : 20), 0, 0);
         root.addView(body, blp);
 
-        // Left: the square and the strip
+        // Left: first the rainbow (which colour), then the square (its shade): pick a colour, then the variant of it.
         LinearLayout pick = new LinearLayout(this);
         pick.setOrientation(LinearLayout.VERTICAL);
         square = new SquareView(this);
-        pick.addView(square, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         hue = new HueView(this);
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(car ? 56 : 44));
-        hlp.setMargins(0, dp(14), 0, 0);
+        hlp.setMargins(0, 0, 0, dp(14));
         pick.addView(hue, hlp);
+        pick.addView(square, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         body.addView(pick, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         // Right: how it looks, and the buttons
@@ -135,7 +135,7 @@ public class ColorPickerActivity extends Screen {
         if (!background) side.addView(preview);
         side.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1f));
         TextView hint = text(car ? "Tap or drag on the square and the rainbow."
-                        : "Arrows change the colour. Press OK on the square to move to the rainbow, then OK again to choose Use this colour.",
+                        : "Press OK on the rainbow or the square to change it, then the arrows. OK again when done.",
                 13, 0xFF8A93A6);
         hint.setPadding(0, 0, 0, dp(12));
         side.addView(hint);
@@ -148,7 +148,7 @@ public class ColorPickerActivity extends Screen {
 
         setContentView(root);
         update();
-        if (!car) square.requestFocus();
+        if (!car) hue.requestFocus();
     }
 
     private void update() {
@@ -192,8 +192,14 @@ public class ColorPickerActivity extends Screen {
     // ------------------------------------------------------------------ the two pickers
 
     /** Saturation left to right, brightness top to bottom, for the current hue. */
-    private final class SquareView extends View {
+    private final class SquareView extends View implements Nav.Wants {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        /** Selected (OK): all four arrows change the shade. */
+        @Override
+        public boolean wantsKey(int keyCode) {
+            return Nav.isEngaged(this);
+        }
         private final RectF rect = new RectF();
 
         SquareView(Context c) {
@@ -234,6 +240,7 @@ public class ColorPickerActivity extends Screen {
         @Override
         protected void onFocusChanged(boolean gainFocus, int direction, android.graphics.Rect previous) {
             super.onFocusChanged(gainFocus, direction, previous);
+            if (!gainFocus) Nav.setEngaged(this, false);
             invalidate();
         }
 
@@ -250,15 +257,17 @@ public class ColorPickerActivity extends Screen {
         public boolean onKeyDown(int keyCode, KeyEvent event) {
             float step = 0.05f;
             if (isOk(keyCode)) {
-                // OK keeps this shade and moves on to the rainbow.
-                hue.requestFocus();
+                // OK starts and stops changing the shade.
+                Nav.toggleEngaged(this);
+                invalidate();
                 return true;
             }
-            // At an edge the arrow moves on instead (right to the buttons, down to the rainbow).
-            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && hsv[1] > 0f) hsv[1] = clamp(hsv[1] - step);
-            else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && hsv[1] < 1f) hsv[1] = clamp(hsv[1] + step);
-            else if (keyCode == KeyEvent.KEYCODE_DPAD_UP && hsv[2] < 1f) hsv[2] = clamp(hsv[2] + step);
-            else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && hsv[2] > 0.25f) hsv[2] = clamp(hsv[2] - step);
+            if (!Nav.isEngaged(this)) return super.onKeyDown(keyCode, event);
+            // Changing it: the arrows change the shade and stop at the edges.
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) hsv[1] = clamp(hsv[1] - step);
+            else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) hsv[1] = clamp(hsv[1] + step);
+            else if (keyCode == KeyEvent.KEYCODE_DPAD_UP) hsv[2] = clamp(hsv[2] + step);
+            else if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) hsv[2] = clamp(hsv[2] - step);
             else return super.onKeyDown(keyCode, event);
             update();
             return true;
@@ -266,8 +275,14 @@ public class ColorPickerActivity extends Screen {
     }
 
     /** The rainbow: which colour. */
-    private final class HueView extends View {
+    private final class HueView extends View implements Nav.Wants {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        /** Selected (OK): left and right change the colour; up and down still move on. */
+        @Override
+        public boolean wantsKey(int keyCode) {
+            return Nav.isEngaged(this) && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT);
+        }
         private final RectF rect = new RectF();
 
         HueView(Context c) {
@@ -298,6 +313,7 @@ public class ColorPickerActivity extends Screen {
         @Override
         protected void onFocusChanged(boolean gainFocus, int direction, android.graphics.Rect previous) {
             super.onFocusChanged(gainFocus, direction, previous);
+            if (!gainFocus) Nav.setEngaged(this, false);
             invalidate();
         }
 
@@ -313,10 +329,12 @@ public class ColorPickerActivity extends Screen {
         @Override
         public boolean onKeyDown(int keyCode, KeyEvent event) {
             if (isOk(keyCode)) {
-                // OK keeps this colour and moves to "Use this colour".
-                useButton.requestFocus();
+                // OK starts and stops changing the colour.
+                Nav.toggleEngaged(this);
+                invalidate();
                 return true;
             }
+            if (!Nav.isEngaged(this)) return super.onKeyDown(keyCode, event);
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) hsv[0] = (hsv[0] + 354f) % 360f;
             else if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) hsv[0] = (hsv[0] + 6f) % 360f;
             else return super.onKeyDown(keyCode, event);
