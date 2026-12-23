@@ -35,7 +35,7 @@ for devices that have been tested, so nothing can go wrong on the rest.
 | Fire TV Stick HD | AFTSS | Fire OS 7 | ✓ | ✓ |
 | Fire TV Stick 4K Max (2nd Gen) | AFTKRT | Fire OS 8 | ✓ | ✓ |
 | Other Fire TV devices | | | ✓ (as an app) | Not yet |
-| Google TV and Android TV (including TVs with their own home screen) | | | ✓ (as your home screen) | Being tested |
+| Google TV and Android TV (including TVs with their own home screen) | | Android 11 | ✓ (as your home screen) | ✓ |
 | Essgoo car head unit | | Android 9 | ✓ (Car mode, as your home screen) | Not needed |
 | Other Android phones, tablets and car head units (Android 7.1+) | | | ✓ (as your home screen) | Not needed |
 
@@ -112,8 +112,10 @@ on a phone, tablet or head unit).
 This gives you SimpleLauncher as an app. On a Fire TV, HomeCatch needs a permission only a computer
 can grant, so run SimpleScript once if you want the Home button to open SimpleLauncher.
 
-On a Google TV you can switch HomeCatch on from the TV itself: in SimpleLauncher go to
-Settings › Danger Zone › Switch on HomeCatch, and turn on "SimpleLauncher – HomeCatch". If that switch
+On a Google TV or Android TV you can switch HomeCatch on from the TV itself: press **Switch on HomeCatch**
+at the end of setup (or go to Settings › Danger Zone › Switch on HomeCatch) and SimpleLauncher opens
+Accessibility for you; turn on "SimpleLauncher – HomeCatch". On Android 11 the option is tucked away in
+Accessibility, which is why SimpleLauncher takes you straight there. If that switch
 is greyed out (newer Google TVs block it for apps installed outside the Play Store), open
 SimpleLauncher's app info in the TV's settings, choose "Allow restricted settings" if it's there, and try again, or
 use SimpleScript instead.
